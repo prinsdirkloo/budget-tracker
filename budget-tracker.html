@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Budget">
+<meta name="theme-color" content="#080b10">
+<title>Budget 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
+
+<!-- MSAL.js — Microsoft Authentication Library (official, CDN) -->
+<script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"
+        integrity="sha384-W9OMzEbNUNPnSQkGBFfqzBjIDGLCQNB+8RsAJdgJnMGKPNgXNBGqLDmGFMK6F6V"
+        crossorigin="anonymous"></script>
+
+<style>
+/* ══════════════════════════════════════════════
+   DESIGN: Industrial utility — like a field-worn
+   financial instrument. Tight monospace grid,
+   amber/green terminal accents, zero decoration.
+   ══════════════════════════════════════════════ */
+:root {
+  --bg:        #080b10;
+  --bg2:       #0e1219;
+  --surface:   #131720;
+  --surface2:  #1a1f2e;
+  --border:    #242938;
+  --border2:   #2e3448;
+  --accent:    #00d68f;
+  --accent2:   #00b377;
+  --accent-bg: rgba(0,214,143,0.08);
+  --accent-glow: rgba(0,214,143,0.25);
+  --warn:      #ffb347;
+  --danger:    #ff4d6d;
+  --danger-bg: rgba(255,77,109,0.09);
+  --muted:     #4a5068;
+  --muted2:    #6b7394;
+  --text:      #dde2f0;
+  --text2:     #9ba3c0;
+  --debit:     #4a7fff;
+  --manual:    #b06cf4;
+  --font-ui:   'DM Mono', monospace;
+  --font-head: 'Syne', sans-serif;
+  --r:         10px;
+  --r-lg:      16px;
+  --safe-b:    env(safe-area-inset-bottom, 0px);
+  --safe-t:    env(safe-area-inset-top, 0px);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html { font-size: 15px; -webkit-text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--text); font-family: var(--font-ui); min-height: 100dvh; overflow-x: hidden; }
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width: 3px; height: 3px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+/* ══ LOGIN SCREEN ══════════════════════════════ */
+#loginScreen {
+  min-height: 100dvh; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 32px 24px; gap: 0;
+  background: radial-gradient(ellipse at 50% 30%, rgba(0,214,143,0.06) 0%, transparent 60%), var(--bg);
+}
+.login-logo {
+  font-family: var(--font-head); font-size: 2rem; font-weight: 800;
+  color: var(--accent); letter-spacing: -0.03em; margin-bottom: 6px;
+}
+.login-sub { font-size: 0.7rem; color: var(--muted2); margin-bottom: 48px; letter-spacing: 0.08em; text-transform: uppercase; }
+.login-card {
+  width: 100%; max-width: 340px;
+  background: var(--surface); border: 1px solid var(--border2);
+  border-radius: var(--r-lg); padding: 28px 24px;
+}
+.login-card h2 { font-family: var(--font-head); font-size: 1rem; font-weight: 700; margin-bottom: 8px; }
+.login-card p { font-size: 0.72rem; color: var(--muted2); line-height: 1.6; margin-bottom: 24px; }
+.login-card p strong { color: var(--text2); }
+.btn-ms {
+  width: 100%; padding: 13px 16px; border-radius: var(--r);
+  background: var(--accent); border: none; cursor: pointer;
+  font-family: var(--font-ui); font-size: 0.82rem; font-weight: 500;
+  color: #080b10; display: flex; align-items: center; justify-content: center; gap: 10px;
+  transition: opacity 0.15s, transform 0.1s;
+}
+.btn-ms:active { opacity: 0.85; transform: scale(0.98); }
+.btn-ms svg { flex-shrink: 0; }
+.login-note { margin-top: 16px; font-size: 0.63rem; color: var(--muted); text-align: center; line-height: 1.6; }
+.config-section { margin-top: 28px; border-top: 1px solid var(--border); padding-top: 20px; }
+.config-section h3 { font-size: 0.68rem; color: var(--muted2); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 12px; }
+.cfg-input {
+  width: 100%; background: var(--bg2); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 9px 12px; margin-bottom: 8px;
+  font-family: var(--font-ui); font-size: 0.75rem; color: var(--text);
+  outline: none; transition: border-color 0.15s;
+}
+.cfg-input:focus { border-color: var(--accent); }
+.cfg-input::placeholder { color: var(--muted); }
+.cfg-label { font-size: 0.63rem; color: var(--muted2); margin-bottom: 4px; display: block; }
+
+/* ══ APP SCREEN ════════════════════════════════ */
+#appScreen { display: none; flex-direction: column; min-height: 100dvh; }
+
+/* ── TOPBAR ── */
+.topbar {
+  position: sticky; top: 0; z-index: 100;
+  background: rgba(8,11,16,0.94); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  padding: calc(12px + var(--safe-t)) 16px 10px;
+}
+.topbar-row { display: flex; align-items: center; justify-content: space-between; }
+.brand { font-family: var(--font-head); font-size: 1rem; font-weight: 800; color: var(--accent); letter-spacing: -0.02em; }
+.brand-file { font-size: 0.6rem; color: var(--muted); margin-top: 1px; font-family: var(--font-ui); }
+.topbar-actions { display: flex; gap: 6px; align-items: center; }
+.icon-btn {
+  width: 34px; height: 34px; border-radius: 8px;
+  background: none; border: 1px solid var(--border);
+  color: var(--muted2); cursor: pointer; font-size: 0.9rem;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s;
+}
+.icon-btn:active { background: var(--surface2); border-color: var(--border2); }
+.icon-btn.syncing { border-color: var(--accent); color: var(--accent); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── MONTH TABS ── */
+.month-row {
+  overflow-x: auto; scrollbar-width: none; display: flex; gap: 5px;
+  padding: 8px 16px 0; background: rgba(8,11,16,0.94); backdrop-filter: blur(20px);
+  position: sticky; top: 57px; z-index: 99; border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+.month-row::-webkit-scrollbar { display: none; }
+.month-pill {
+  flex-shrink: 0; padding: 4px 13px; border-radius: 20px;
+  font-family: var(--font-ui); font-size: 0.68rem; font-weight: 500;
+  border: 1px solid var(--border); background: none;
+  color: var(--muted2); cursor: pointer; transition: all 0.12s;
+}
+.month-pill.active { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+
+/* ── SUMMARY ── */
+.summary-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: 6px; padding: 12px 12px 6px;
+}
+.sum-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 9px 10px;
+}
+.sum-lbl { font-size: 0.55rem; color: var(--muted2); text-transform: uppercase; letter-spacing: 0.09em; margin-bottom: 3px; }
+.sum-val { font-size: 0.82rem; font-weight: 500; line-height: 1; }
+.c-green { color: var(--accent); }
+.c-red   { color: var(--danger); }
+.c-warn  { color: var(--warn); }
+.c-white { color: var(--text); }
+
+/* ── PROGRESS ── */
+.prog-wrap { padding: 4px 12px 8px; }
+.prog-meta { display: flex; justify-content: space-between; font-size: 0.6rem; color: var(--muted2); margin-bottom: 4px; }
+.prog-meta strong { color: var(--text2); }
+.prog-track { height: 5px; border-radius: 3px; background: var(--surface2); overflow: hidden; }
+.prog-fill  { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--accent), #00e5c8); transition: width 0.5s cubic-bezier(.4,0,.2,1); }
+
+/* ── FILTER ROW ── */
+.filter-row { display: flex; gap: 5px; padding: 0 12px 8px; }
+.filter-pill {
+  padding: 4px 11px; border-radius: 20px;
+  font-family: var(--font-ui); font-size: 0.65rem;
+  border: 1px solid var(--border); background: none;
+  color: var(--muted2); cursor: pointer; transition: all 0.12s;
+}
+.filter-pill.active { background: var(--surface2); border-color: var(--border2); color: var(--text); }
+
+/* ── SECTION LABEL ── */
+.sec-lbl {
+  padding: 2px 12px 5px; font-size: 0.58rem; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.1em;
+  display: flex; align-items: center; gap: 8px;
+}
+.sec-lbl::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+/* ── ITEM LIST ── */
+.item-list { padding: 0 12px; display: flex; flex-direction: column; gap: 5px; }
+
+.item-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 10px 12px;
+  display: grid; grid-template-columns: 1fr auto;
+  align-items: center; gap: 10px;
+  position: relative; overflow: hidden;
+  transition: background 0.15s, border-color 0.15s;
+  cursor: pointer; user-select: none;
+}
+.item-card::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--border); transition: background 0.2s;
+}
+.item-card.paid { background: rgba(0,214,143,0.03); border-color: rgba(0,214,143,0.15); }
+.item-card.paid::before { background: var(--accent); }
+.item-card.paid .iname { color: var(--muted2); text-decoration: line-through; text-decoration-color: var(--muted); }
+
+.item-left { min-width: 0; }
+.iname { font-size: 0.78rem; font-weight: 500; color: var(--text); margin-bottom: 3px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.imeta { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.tag {
+  font-size: 0.57rem; padding: 1px 6px; border-radius: 8px;
+  font-weight: 500; letter-spacing: 0.04em; flex-shrink: 0;
+}
+.tag.debit  { background: rgba(74,127,255,0.12); color: #7fa8ff; border: 1px solid rgba(74,127,255,0.2); }
+.tag.manual { background: rgba(176,108,244,0.12); color: #c99eff; border: 1px solid rgba(176,108,244,0.2); }
+.iamt { font-size: 0.76rem; color: var(--text2); }
+.inote { font-size: 0.6rem; color: var(--muted2); margin-top: 2px; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px; }
+
+.item-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+/* ── TOGGLE ── */
+.toggle {
+  width: 42px; height: 23px; border-radius: 12px;
+  background: var(--surface2); border: 1px solid var(--border2);
+  position: relative; cursor: pointer; flex-shrink: 0;
+  transition: background 0.22s, border-color 0.22s, box-shadow 0.22s;
+}
+.toggle.on { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 8px var(--accent-glow); }
+.toggle-k {
+  position: absolute; top: 3px; left: 3px;
+  width: 15px; height: 15px; border-radius: 50%;
+  background: var(--muted); transition: left 0.22s cubic-bezier(.4,0,.2,1), background 0.22s;
+}
+.toggle.on .toggle-k { left: 22px; background: #080b10; }
+
+/* ── FAB ── */
+.fab {
+  position: fixed; bottom: calc(18px + var(--safe-b)); right: 16px; z-index: 200;
+  width: 50px; height: 50px; border-radius: 50%;
+  background: var(--accent); border: none; cursor: pointer;
+  font-size: 1.3rem; color: #080b10; font-weight: 700;
+  box-shadow: 0 4px 18px var(--accent-glow);
+  display: flex; align-items: center; justify-content: center;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.fab:active { transform: scale(0.92); box-shadow: 0 2px 8px var(--accent-glow); }
+
+/* ── BOTTOM SHEET MODAL ── */
+.overlay {
+  position: fixed; inset: 0; z-index: 300;
+  background: rgba(0,0,0,0.65); backdrop-filter: blur(6px);
+  opacity: 0; pointer-events: none; transition: opacity 0.2s;
+}
+.overlay.open { opacity: 1; pointer-events: all; }
+.sheet {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  background: var(--bg2); border-radius: 20px 20px 0 0;
+  border-top: 1px solid var(--border2);
+  padding: 14px 16px calc(20px + var(--safe-b));
+  transform: translateY(100%); transition: transform 0.28s cubic-bezier(.4,0,.2,1);
+  max-height: 85dvh; overflow-y: auto;
+}
+.overlay.open .sheet { transform: translateY(0); }
+.sheet-handle { width: 32px; height: 4px; border-radius: 2px; background: var(--border2); margin: 0 auto 14px; }
+.sheet-title { font-family: var(--font-head); font-size: 0.95rem; font-weight: 700; margin-bottom: 14px; }
+
+.fgrp { margin-bottom: 10px; }
+.flbl { font-size: 0.6rem; color: var(--muted2); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 4px; display: block; }
+.finput, .fselect {
+  width: 100%; background: var(--surface); border: 1px solid var(--border2);
+  border-radius: 8px; padding: 9px 11px;
+  font-family: var(--font-ui); font-size: 0.82rem; color: var(--text);
+  outline: none; transition: border-color 0.15s; -webkit-appearance: none;
+}
+.finput:focus, .fselect:focus { border-color: var(--accent); }
+.finput::placeholder { color: var(--muted); }
+.frow2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+.btn-row { display: flex; gap: 7px; margin-top: 14px; }
+.btn { flex: 1; padding: 11px; border-radius: 9px; font-family: var(--font-ui); font-size: 0.82rem; font-weight: 500; border: none; cursor: pointer; transition: opacity 0.12s; }
+.btn-primary { background: var(--accent); color: #080b10; }
+.btn-primary:active { opacity: 0.82; }
+.btn-ghost { background: var(--surface2); color: var(--text2); border: 1px solid var(--border); }
+.btn-danger { background: var(--danger-bg); color: var(--danger); border: 1px solid rgba(255,77,109,0.2); flex: 0; padding: 11px 14px; }
+
+/* ── LOADING STATE ── */
+.load-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 24px; gap: 12px; }
+.load-spinner { width: 28px; height: 28px; border: 2px solid var(--border2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+.load-txt { font-size: 0.72rem; color: var(--muted2); }
+
+/* ── ERROR BANNER ── */
+.err-banner {
+  margin: 10px 12px; padding: 10px 14px; border-radius: var(--r);
+  background: var(--danger-bg); border: 1px solid rgba(255,77,109,0.2);
+  font-size: 0.72rem; color: var(--danger); line-height: 1.5; display: none;
+}
+
+/* ── TOAST ── */
+.toast {
+  position: fixed; bottom: calc(74px + var(--safe-b)); left: 50%;
+  transform: translateX(-50%) translateY(8px);
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: 20px; padding: 7px 16px;
+  font-size: 0.72rem; color: var(--text2);
+  opacity: 0; pointer-events: none; transition: all 0.2s; z-index: 500; white-space: nowrap;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast.ok { border-color: var(--accent); color: var(--accent); }
+.toast.err { border-color: var(--danger); color: var(--danger); }
+
+.spacer { height: 72px; }
+</style>
+</head>
+<body>
+
+<!-- ══ LOGIN SCREEN ══════════════════════════════════════════ -->
+<div id="loginScreen">
+  <div class="login-logo">Budget</div>
+  <div class="login-sub">2026 · Personal Finances</div>
+
+  <div class="login-card">
+    <h2>Sign in with Microsoft</h2>
+    <p>After signing in you'll browse for your Excel budget file on OneDrive.<br>
+    Your data stays in your own OneDrive — this app stores nothing.</p>
+    <button class="btn-ms" onclick="signIn()">
+      <!-- Microsoft logo -->
+      <svg width="18" height="18" viewBox="0 0 21 21" fill="none">
+        <rect x="1" y="1" width="9" height="9" fill="#f25022"/>
+        <rect x="11" y="1" width="9" height="9" fill="#7fba00"/>
+        <rect x="1" y="11" width="9" height="9" fill="#00a4ef"/>
+        <rect x="11" y="11" width="9" height="9" fill="#ffb900"/>
+      </svg>
+      Sign in with Microsoft 365
+    </button>
+    <div class="login-note">
+      OAuth 2.0 PKCE · No passwords stored<br>
+      Only <code>Files.ReadWrite</code> permission
+    </div>
+
+    <!-- CONFIG SECTION -->
+    <div class="config-section">
+      <h3>App Configuration</h3>
+      <label class="cfg-label">Tenant ID <span style="color:var(--muted)">(your M365 tenant)</span></label>
+      <input class="cfg-input" id="cfgTenantId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+      <label class="cfg-label">Client ID <span style="color:var(--muted)">(Entra app registration)</span></label>
+      <input class="cfg-input" id="cfgClientId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+      <div style="font-size:0.62rem;color:var(--muted);margin-top:6px;line-height:1.6">
+        See the README for steps to register your app in Entra ID.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ FILE PICKER SCREEN ════════════════════════════════════ -->
+<div id="pickerScreen" style="display:none; min-height:100dvh; flex-direction:column; align-items:center; justify-content:center; padding:32px 24px; background:radial-gradient(ellipse at 50% 30%, rgba(0,214,143,0.06) 0%, transparent 60%), var(--bg);">
+  <div class="login-logo" style="margin-bottom:6px">Choose File</div>
+  <div class="login-sub" style="margin-bottom:32px">Select your budget Excel file from OneDrive</div>
+  <div style="width:100%;max-width:340px">
+    <!-- Search bar -->
+    <div style="position:relative;margin-bottom:12px">
+      <input class="cfg-input" id="pickerSearch" placeholder="Search OneDrive files..." oninput="filterPickerFiles()" style="padding-left:34px;margin-bottom:0" />
+      <span style="position:absolute;left:11px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:0.85rem">⌕</span>
+    </div>
+    <!-- File list -->
+    <div id="pickerList" style="background:var(--surface);border:1px solid var(--border2);border-radius:var(--r-lg);overflow:hidden;max-height:55dvh;overflow-y:auto">
+      <div class="load-wrap" id="pickerLoading">
+        <div class="load-spinner"></div>
+        <div class="load-txt">Browsing OneDrive...</div>
+      </div>
+    </div>
+    <!-- Path breadcrumb -->
+    <div id="pickerBreadcrumb" style="font-size:0.62rem;color:var(--muted2);margin-top:8px;padding:0 2px;min-height:16px"></div>
+    <!-- Change file button (shown in topbar later, but also useful here if re-picking) -->
+    <div style="margin-top:16px;text-align:center">
+      <button onclick="signOut()" style="background:none;border:none;font-family:var(--font-ui);font-size:0.68rem;color:var(--muted2);cursor:pointer;text-decoration:underline">Sign out</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══ APP SCREEN ════════════════════════════════════════════ -->
+<div id="appScreen">
+
+  <!-- TOPBAR -->
+  <div class="topbar">
+    <div class="topbar-row">
+      <div>
+        <div class="brand">Budget 2026</div>
+        <div class="brand-file" id="fileLabel">Budget_2026.xlsx · OneDrive</div>
+      </div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="syncBtn" onclick="syncNow()" title="Sync">↻</button>
+        <button class="icon-btn" onclick="changeFile()" title="Change file" style="font-size:0.65rem">📁</button>
+        <button class="icon-btn" onclick="signOut()" title="Sign out" style="font-size:0.7rem">Sign Out</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MONTH TABS -->
+  <div class="month-row" id="monthTabs"></div>
+
+  <!-- ERROR BANNER -->
+  <div class="err-banner" id="errBanner"></div>
+
+  <!-- CONTENT -->
+  <div id="content">
+    <div class="load-wrap">
+      <div class="load-spinner"></div>
+      <div class="load-txt">Loading data from OneDrive...</div>
+    </div>
+  </div>
+
+  <!-- FAB -->
+  <button class="fab" onclick="openAdd()">+</button>
+</div>
+
+<!-- ══ ADD / EDIT SHEET ══════════════════════════════════════ -->
+<div class="overlay" id="editOverlay" onclick="overlayClick(event)">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-title" id="sheetTitle">Add Item</div>
+    <div class="fgrp">
+      <label class="flbl">Description</label>
+      <input class="finput" id="fName" placeholder="e.g. Discovery Life" />
+    </div>
+    <div class="frow2">
+      <div class="fgrp">
+        <label class="flbl">Amount (R)</label>
+        <input class="finput" id="fAmt" type="number" step="0.01" placeholder="0.00" inputmode="decimal" />
+      </div>
+      <div class="fgrp">
+        <label class="flbl">Type</label>
+        <select class="fselect" id="fType">
+          <option value="Debit">Debit</option>
+          <option value="Manual">Manual</option>
+        </select>
+      </div>
+    </div>
+    <div class="fgrp">
+      <label class="flbl">Paid?</label>
+      <select class="fselect" id="fPaid">
+        <option value="Not Paid">Not Paid</option>
+        <option value="Paid">Paid ✓</option>
+      </select>
+    </div>
+    <div class="fgrp">
+      <label class="flbl">Notes (optional)</label>
+      <input class="finput" id="fNote" placeholder="Optional note..." />
+    </div>
+    <div class="btn-row">
+      <button class="btn btn-ghost" onclick="closeSheet()">Cancel</button>
+      <button class="btn btn-danger" id="deleteBtn" onclick="deleteItem()" style="display:none">✕</button>
+      <button class="btn btn-primary" onclick="saveItem()">
+        <span id="saveBtnTxt">Save</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+
+// ══════════════════════════════════════════════════════════════
+//  CONFIG — filled from login screen inputs or localStorage
+// ══════════════════════════════════════════════════════════════
+let CFG = {
+  tenantId:   '',
+  clientId:   '',
+  authority:  '',
+  redirectUri: window.location.origin + window.location.pathname,
+  // File is chosen via picker — stored by ID and display name
+  savedFileId:   '',   // OneDrive item ID (permanent, folder-independent)
+  savedFileName: '',   // Display name shown in topbar
+};
+
+const SCOPES = ['Files.ReadWrite', 'User.Read'];
+
+// Month sheet names & display labels (matches your workbook)
+const MONTHS = [
+  { key:'DEC',       lbl:'Dec 25' },
+  { key:'JAN2026',   lbl:'Jan 26' },
+  { key:'FEB2026',   lbl:'Feb 26' },
+  { key:'MAR2026',   lbl:'Mar 26' },
+  { key:'APR2026',   lbl:'Apr 26' },
+  { key:'MAY2026',   lbl:'May 26' },
+  { key:'June2026',  lbl:'Jun 26' },
+];
+
+// Column indices (0-based) in your Excel sheet
+const COL = { item:0, type:1, amount:2, paid:3, moetNog:4, notes:5 };
+
+// ══════════════════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════════════════
+let msalInstance = null;
+let accessToken  = null;
+let fileId       = null;
+let currentSheet = 'June2026';
+let sheetData    = {};   // { sheetName: { rows: [...], income: 0, summaryRows: [...] } }
+let editRowIdx   = null; // null=add, number=edit (0-based data row index)
+let isSyncing    = false;
+
+// ══════════════════════════════════════════════════════════════
+//  PERSISTED CONFIG
+// ══════════════════════════════════════════════════════════════
+function loadCfg() {
+  try {
+    const s = localStorage.getItem('begroting_cfg');
+    if (s) { const c = JSON.parse(s); Object.assign(CFG, c); }
+  } catch(e){}
+  if (CFG.tenantId) document.getElementById('cfgTenantId').value = CFG.tenantId;
+  if (CFG.clientId) document.getElementById('cfgClientId').value = CFG.clientId;
+}
+
+function saveCfg() {
+  CFG.tenantId  = document.getElementById('cfgTenantId').value.trim();
+  CFG.clientId  = document.getElementById('cfgClientId').value.trim();
+  CFG.authority = `https://login.microsoftonline.com/${CFG.tenantId}`;
+  try { localStorage.setItem('begroting_cfg', JSON.stringify(CFG)); } catch(e){}
+}
+
+function saveFilePick(id, name) {
+  CFG.savedFileId   = id;
+  CFG.savedFileName = name;
+  try { localStorage.setItem('begroting_cfg', JSON.stringify(CFG)); } catch(e){}
+}
+
+// ══════════════════════════════════════════════════════════════
+//  MSAL INIT & AUTH
+// ══════════════════════════════════════════════════════════════
+function buildMsal() {
+  return new msal.PublicClientApplication({
+    auth: {
+      clientId:    CFG.clientId,
+      authority:   CFG.authority,
+      redirectUri: CFG.redirectUri,
+    },
+    cache: {
+      cacheLocation:        'localStorage',
+      storeAuthStateInCookie: false,
+    },
+    system: {
+      loggerOptions: {
+        logLevel: msal.LogLevel.Warning,
+      }
+    }
+  });
+}
+
+async function signIn() {
+  saveCfg();
+  if (!CFG.tenantId || !CFG.clientId) {
+    showToast('Please fill in Tenant ID and Client ID', 'err');
+    return;
+  }
+  try {
+    msalInstance = buildMsal();
+    await msalInstance.initialize();
+
+    // Handle redirect if returning from login
+    const resp = await msalInstance.handleRedirectPromise();
+    if (resp) {
+      accessToken = resp.accessToken;
+      await bootApp();
+      return;
+    }
+
+    // Try silent first
+    const accounts = msalInstance.getAllAccounts();
+    if (accounts.length > 0) {
+      try {
+        const silent = await msalInstance.acquireTokenSilent({ scopes: SCOPES, account: accounts[0] });
+        accessToken = silent.accessToken;
+        await bootApp();
+        return;
+      } catch(e) { /* fall through to popup */ }
+    }
+
+    // Popup login
+    const result = await msalInstance.loginPopup({ scopes: SCOPES });
+    accessToken = result.accessToken;
+    await bootApp();
+
+  } catch(err) {
+    console.error('Auth error', err);
+    showToast('Sign-in failed: ' + (err.message || err), 'err');
+  }
+}
+
+async function getToken() {
+  const accounts = msalInstance.getAllAccounts();
+  if (!accounts.length) throw new Error('Not signed in');
+  try {
+    const r = await msalInstance.acquireTokenSilent({ scopes: SCOPES, account: accounts[0] });
+    return r.accessToken;
+  } catch(e) {
+    const r = await msalInstance.acquireTokenPopup({ scopes: SCOPES });
+    return r.accessToken;
+  }
+}
+
+function signOut() {
+  if (!msalInstance) { showLogin(); return; }
+  msalInstance.logoutPopup().then(() => showLogin()).catch(() => showLogin());
+}
+
+function showLogin() {
+  document.getElementById('loginScreen').style.display = 'flex';
+  document.getElementById('appScreen').style.display   = 'none';
+}
+
+// ══════════════════════════════════════════════════════════════
+//  BOOT APP — find file, load current sheet
+// ══════════════════════════════════════════════════════════════
+async function bootApp() {
+  document.getElementById('loginScreen').style.display = 'none';
+  // If we already have a saved file ID, go straight to app
+  if (CFG.savedFileId) {
+    fileId = CFG.savedFileId;
+    showApp();
+    await loadSheet(currentSheet);
+  } else {
+    // Show file picker
+    showPicker();
+  }
+}
+
+function showApp() {
+  document.getElementById('loginScreen').style.display  = 'none';
+  document.getElementById('pickerScreen').style.display = 'none';
+  document.getElementById('appScreen').style.display    = 'flex';
+  renderMonthTabs();
+  const name = CFG.savedFileName || 'Budget file';
+  document.getElementById('fileLabel').textContent = name + ' · OneDrive ✓';
+}
+
+function changeFile() {
+  document.getElementById('appScreen').style.display    = 'none';
+  showPicker();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  GRAPH API HELPERS
+// ══════════════════════════════════════════════════════════════
+async function graphGet(url) {
+  const tok = await getToken();
+  const r = await fetch('https://graph.microsoft.com/v1.0' + url, {
+    headers: { Authorization: 'Bearer ' + tok }
+  });
+  if (!r.ok) throw new Error(`Graph ${r.status}: ${await r.text()}`);
+  return r.json();
+}
+
+async function graphPatch(url, body) {
+  const tok = await getToken();
+  const r = await fetch('https://graph.microsoft.com/v1.0' + url, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error(`Graph PATCH ${r.status}: ${await r.text()}`);
+  return r.json();
+}
+
+async function graphPost(url, body) {
+  const tok = await getToken();
+  const r = await fetch('https://graph.microsoft.com/v1.0' + url, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  if (!r.ok) throw new Error(`Graph POST ${r.status}: ${await r.text()}`);
+  return r.json();
+}
+
+async function graphDelete(url) {
+  const tok = await getToken();
+  const r = await fetch('https://graph.microsoft.com/v1.0' + url, {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer ' + tok }
+  });
+  if (!r.ok) throw new Error(`Graph DELETE ${r.status}: ${await r.text()}`);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  FILE PICKER — browse OneDrive for .xlsx files
+// ══════════════════════════════════════════════════════════════
+let pickerAllFiles = [];   // full list from current folder
+let pickerFolderStack = []; // breadcrumb stack [{id, name}]
+
+async function showPicker() {
+  document.getElementById('pickerScreen').style.display = 'flex';
+  document.getElementById('pickerSearch').value = '';
+  pickerFolderStack = [];
+  await pickerLoadFolder('root');
+}
+
+async function pickerLoadFolder(folderId) {
+  const listEl = document.getElementById('pickerList');
+  listEl.innerHTML = `<div class="load-wrap"><div class="load-spinner"></div><div class="load-txt">Browsing OneDrive...</div></div>`;
+  updateBreadcrumb();
+  try {
+    const url = folderId === 'root'
+      ? '/me/drive/root/children?$select=id,name,file,folder,size&$top=200&$orderby=name'
+      : `/me/drive/items/${folderId}/children?$select=id,name,file,folder,size&$top=200&$orderby=name`;
+    const res = await graphGet(url);
+    const items = (res.value || []).filter(i => i.folder || (i.file && i.name.match(/\.xlsx$/i)));
+    pickerAllFiles = items;
+    renderPickerList(items);
+  } catch(err) {
+    listEl.innerHTML = `<div style="padding:20px;font-size:0.72rem;color:var(--danger)">Could not load OneDrive: ${err.message}</div>`;
+  }
+}
+
+function filterPickerFiles() {
+  const q = document.getElementById('pickerSearch').value.toLowerCase();
+  if (!q) { renderPickerList(pickerAllFiles); return; }
+  renderPickerList(pickerAllFiles.filter(i => i.name.toLowerCase().includes(q)));
+}
+
+function renderPickerList(items) {
+  const listEl = document.getElementById('pickerList');
+  if (!items.length) {
+    listEl.innerHTML = `<div style="padding:20px;font-size:0.72rem;color:var(--muted2);text-align:center">No Excel files or folders found here</div>`;
+    return;
+  }
+  // Folders first, then files
+  const folders = items.filter(i => i.folder);
+  const files   = items.filter(i => i.file);
+  const rows = [...folders, ...files].map(item => {
+    const isFolder = !!item.folder;
+    const icon = isFolder ? '📁' : '📊';
+    const sub  = isFolder
+      ? `${item.folder.childCount} item${item.folder.childCount!==1?'s':''}`
+      : formatBytes(item.size);
+    return `
+      <div onclick="${isFolder ? `pickerOpenFolder('${item.id}','${escAttr(item.name)}')` : `pickerSelectFile('${item.id}','${escAttr(item.name)}')`}"
+        style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--border);cursor:pointer;transition:background 0.1s"
+        onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background=''">
+        <span style="font-size:1.1rem;flex-shrink:0">${icon}</span>
+        <div style="min-width:0;flex:1">
+          <div style="font-size:0.78rem;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(item.name)}</div>
+          <div style="font-size:0.6rem;color:var(--muted2);margin-top:1px">${sub}</div>
+        </div>
+        ${isFolder ? `<span style="color:var(--muted2);font-size:0.8rem">›</span>` : `<span style="font-size:0.65rem;color:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:2px 7px">Select</span>`}
+      </div>`;
+  }).join('');
+  listEl.innerHTML = rows;
+}
+
+async function pickerOpenFolder(id, name) {
+  pickerFolderStack.push({ id, name });
+  document.getElementById('pickerSearch').value = '';
+  await pickerLoadFolder(id);
+}
+
+function updateBreadcrumb() {
+  const el = document.getElementById('pickerBreadcrumb');
+  if (!pickerFolderStack.length) { el.textContent = 'OneDrive / root'; return; }
+  const parts = ['root', ...pickerFolderStack.map(f => f.name)];
+  el.innerHTML = parts.map((p, i) => {
+    if (i < parts.length - 1) {
+      const idx = i - 1;
+      return `<span onclick="pickerNavTo(${idx})" style="cursor:pointer;color:var(--accent);text-decoration:underline">${escHtml(p)}</span>`;
+    }
+    return `<span style="color:var(--text2)">${escHtml(p)}</span>`;
+  }).join(' / ');
+}
+
+async function pickerNavTo(stackIdx) {
+  // stackIdx -1 = root
+  pickerFolderStack = pickerFolderStack.slice(0, stackIdx + 1);
+  document.getElementById('pickerSearch').value = '';
+  const folderId = stackIdx < 0 ? 'root' : pickerFolderStack[stackIdx].id;
+  await pickerLoadFolder(folderId);
+}
+
+async function pickerSelectFile(id, name) {
+  saveFilePick(id, name);
+  fileId = id;
+  sheetData = {}; // clear cache
+  showApp();
+  await loadSheet(currentSheet);
+}
+
+function formatBytes(b) {
+  if (!b) return '';
+  if (b < 1024) return b + ' B';
+  if (b < 1024*1024) return (b/1024).toFixed(0) + ' KB';
+  return (b/1024/1024).toFixed(1) + ' MB';
+}
+
+function escAttr(s) {
+  return String(s).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+}
+
+// ══════════════════════════════════════════════════════════════
+//  LOAD SHEET DATA
+// ══════════════════════════════════════════════════════════════
+async function loadSheet(sheetName) {
+  showLoading();
+  clearError();
+  try {
+    // Get used range for this sheet
+    const range = await graphGet(
+      `/me/drive/items/${fileId}/workbook/worksheets/${encodeURIComponent(sheetName)}/usedRange`
+    );
+    const values = range.values || [];
+    parseSheetValues(sheetName, values);
+    renderContent();
+  } catch(err) {
+    showError('Could not load data: ' + err.message);
+    console.error(err);
+  }
+}
+
+function parseSheetValues(sheetName, values) {
+  // Row 0 = header (Item, Debit/Manual, Amount, Paid, Outstanding, NOTES)
+  // Find data rows (before summary rows — rows where col A is empty or starts with Uitgawes/Inkomstes)
+  const STOP_WORDS = ['uitgawes','inkomstes','current balance','outstanding','actual','incoming','expected','available'];
+  const rows = [];
+  let income = 0;
+
+  for (let i = 1; i < values.length; i++) {
+    const r = values[i];
+    const itemName = String(r[COL.item] || '').trim();
+    if (!itemName) continue;
+    const lc = itemName.toLowerCase();
+    if (STOP_WORDS.some(w => lc.includes(w))) {
+      // Try to find income row
+      if (lc.includes('inkomstes') && r[COL.amount]) {
+        income = parseFloat(r[COL.amount]) || 0;
+      }
+      continue;
+    }
+    rows.push({
+      excelRow: i + 1, // 1-based Excel row
+      name:   itemName,
+      type:   String(r[COL.type]  || 'Manual').trim(),
+      amount: parseFloat(r[COL.amount]) || 0,
+      paid:   String(r[COL.paid]  || 'Not Paid').trim() === 'Paid',
+      notes:  String(r[COL.notes] || '').trim(),
+    });
+  }
+
+  sheetData[sheetName] = { rows, income };
+}
+
+// ══════════════════════════════════════════════════════════════
+//  WRITE BACK TO EXCEL
+// ══════════════════════════════════════════════════════════════
+
+// Update a single cell — used for toggling paid status
+async function writeCellPaid(sheetName, excelRow, paid) {
+  const cellAddr = `D${excelRow}`; // Column D = Het
+  const moetNog  = paid ? 0 : (sheetData[sheetName].rows.find(r=>r.excelRow===excelRow)?.amount || 0);
+  await graphPatch(
+    `/me/drive/items/${fileId}/workbook/worksheets/${encodeURIComponent(sheetName)}/range(address='${cellAddr}')`,
+    { values: [[paid ? 'Paid' : 'Not Paid']] }
+  );
+  // Also update Moet Nog (col E)
+  await graphPatch(
+    `/me/drive/items/${fileId}/workbook/worksheets/${encodeURIComponent(sheetName)}/range(address='E${excelRow}')`,
+    { values: [[moetNog]] }
+  );
+}
+
+// Write a full row (for add/edit)
+async function writeRow(sheetName, excelRow, row) {
+  const addr = `A${excelRow}:F${excelRow}`;
+  const moetNog = row.paid ? 0 : row.amount;
+  await graphPatch(
+    `/me/drive/items/${fileId}/workbook/worksheets/${encodeURIComponent(sheetName)}/range(address='${addr}')`,
+    { values: [[row.name, row.type, row.amount, row.paid ? 'Paid' : 'Not Paid', moetNog, row.notes]] }
+  );
+}
+
+// Insert a new row by finding the first empty row in the data section
+async function insertRow(sheetName, row) {
+  const data = sheetData[sheetName];
+  // New row goes after last data row
+  const lastRow = data.rows.length > 0 ? Math.max(...data.rows.map(r=>r.excelRow)) : 1;
+  const newRow  = lastRow + 1;
+
+  // Insert a blank row first, then write data
+  await graphPost(
+    `/me/drive/items/${fileId}/workbook/worksheets/${encodeURIComponent(sheetName)}/range(address='A${newRow}:F${newRow}')/insert`,
+    { shift: 'Down' }
+  );
+  row.excelRow = newRow;
+  await writeRow(sheetName, newRow, row);
+  return newRow;
+}
+
+// Delete a row
+async function deleteRowExcel(sheetName, excelRow) {
+  await graphPost(
+    `/me/drive/items/${fileId}/workbook/worksheets/${encodeURIComponent(sheetName)}/range(address='A${excelRow}:F${excelRow}')/delete`,
+    { shift: 'Up' }
+  );
+}
+
+// ══════════════════════════════════════════════════════════════
+//  SYNC
+// ══════════════════════════════════════════════════════════════
+async function syncNow() {
+  if (isSyncing) return;
+  isSyncing = true;
+  document.getElementById('syncBtn').classList.add('syncing');
+  try {
+    await loadSheet(currentSheet);
+    showToast('Synced ✓', 'ok');
+  } catch(e) {
+    showToast('Sync failed', 'err');
+  } finally {
+    isSyncing = false;
+    document.getElementById('syncBtn').classList.remove('syncing');
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  RENDER
+// ══════════════════════════════════════════════════════════════
+let activeFilter = 'all';
+
+function renderMonthTabs() {
+  document.getElementById('monthTabs').innerHTML =
+    MONTHS.map(m => `
+      <button class="month-pill ${m.key===currentSheet?'active':''}"
+        onclick="switchMonth('${m.key}')">${m.lbl}</button>
+    `).join('') + '<div style="width:8px;flex-shrink:0"></div>';
+}
+
+function switchMonth(key) {
+  currentSheet = key;
+  renderMonthTabs();
+  if (sheetData[key]) {
+    renderContent();
+  } else {
+    loadSheet(key);
+  }
+}
+
+function getSummary(data) {
+  const rows = data.rows || [];
+  const totalExp  = rows.reduce((s,r) => s + r.amount, 0);
+  const paid      = rows.filter(r=>r.paid).reduce((s,r)=>s+r.amount,0);
+  const outstanding = rows.filter(r=>!r.paid).reduce((s,r)=>s+r.amount,0);
+  const pct       = totalExp > 0 ? Math.round(paid/totalExp*100) : 0;
+  const available = data.income - totalExp;
+  return { totalExp, paid, outstanding, pct, available, income: data.income };
+}
+
+function fmt(n) {
+  if (n == null || isNaN(n)) return 'R—';
+  return 'R' + Math.abs(n).toLocaleString('af-ZA', {minimumFractionDigits:2,maximumFractionDigits:2});
+}
+
+function showLoading() {
+  document.getElementById('content').innerHTML = `
+    <div class="load-wrap">
+      <div class="load-spinner"></div>
+      <div class="load-txt">Loading ${currentSheet}...</div>
+    </div>`;
+}
+
+function renderContent() {
+  const data = sheetData[currentSheet];
+  if (!data) { showLoading(); return; }
+  const s = getSummary(data);
+  const rows = data.rows;
+
+  const filtered = activeFilter === 'all'    ? rows
+                 : activeFilter === 'unpaid' ? rows.filter(r=>!r.paid)
+                 :                             rows.filter(r=>r.paid);
+
+  const debits  = filtered.filter(r=>r.type==='Debit');
+  const manuals = filtered.filter(r=>r.type!=='Debit');
+
+  document.getElementById('content').innerHTML = `
+    <div class="summary-grid">
+      <div class="sum-card">
+        <div class="sum-lbl">Income</div>
+        <div class="sum-val c-white">${fmt(s.income)}</div>
+      </div>
+      <div class="sum-card">
+        <div class="sum-lbl">Paid</div>
+        <div class="sum-val c-green">${fmt(s.paid)}</div>
+      </div>
+      <div class="sum-card">
+        <div class="sum-lbl">Outstanding</div>
+        <div class="sum-val c-red">${fmt(s.outstanding)}</div>
+      </div>
+    </div>
+
+    <div class="prog-wrap">
+      <div class="prog-meta">
+        <span>${s.pct}% paid (${rows.filter(r=>r.paid).length}/${rows.length})</span>
+        <span>Available: <strong class="${s.available>=0?'c-green':'c-red'}">${s.available<0?'-':''}${fmt(s.available)}</strong></span>
+      </div>
+      <div class="prog-track"><div class="prog-fill" style="width:${Math.min(s.pct,100)}%"></div></div>
+    </div>
+
+    <div class="filter-row">
+      <button class="filter-pill ${activeFilter==='all'?'active':''}" onclick="setFilter('all')">All (${rows.length})</button>
+      <button class="filter-pill ${activeFilter==='unpaid'?'active':''}" onclick="setFilter('unpaid')">Outstanding (${rows.filter(r=>!r.paid).length})</button>
+      <button class="filter-pill ${activeFilter==='paid'?'active':''}" onclick="setFilter('paid')">Paid (${rows.filter(r=>r.paid).length})</button>
+    </div>
+
+    ${debits.length ? `
+      <div class="sec-lbl">Debit Orders</div>
+      <div class="item-list">
+        ${debits.map(r=>renderRow(r,rows.indexOf(r))).join('')}
+      </div>` : ''}
+
+    ${manuals.length ? `
+      <div class="sec-lbl" style="margin-top:8px">Manual Payments</div>
+      <div class="item-list">
+        ${manuals.map(r=>renderRow(r,rows.indexOf(r))).join('')}
+      </div>` : ''}
+
+    <div class="spacer"></div>
+  `;
+}
+
+function renderRow(row, idx) {
+  return `
+    <div class="item-card ${row.paid?'paid':''}" onclick="openEdit(${idx})">
+      <div class="item-left">
+        <div class="iname">${escHtml(row.name)}</div>
+        <div class="imeta">
+          <span class="tag ${row.type==='Debit'?'debit':'manual'}">${row.type}</span>
+          <span class="iamt">${fmt(row.amount)}</span>
+        </div>
+        ${row.notes ? `<div class="inote">${escHtml(row.notes)}</div>` : ''}
+      </div>
+      <div class="item-right">
+        <div class="toggle ${row.paid?'on':''}" onclick="togglePaid(event,${idx})">
+          <div class="toggle-k"></div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function setFilter(f) { activeFilter = f; renderContent(); }
+
+// ══════════════════════════════════════════════════════════════
+//  TOGGLE PAID
+// ══════════════════════════════════════════════════════════════
+async function togglePaid(e, idx) {
+  e.stopPropagation();
+  const data = sheetData[currentSheet];
+  const row  = data.rows[idx];
+  row.paid   = !row.paid;
+  renderContent(); // optimistic UI
+
+  try {
+    await writeCellPaid(currentSheet, row.excelRow, row.paid);
+    showToast(row.paid ? '✓ Marked as paid' : '○ Unpaid', 'ok');
+  } catch(err) {
+    row.paid = !row.paid; // revert
+    renderContent();
+    showToast('Could not update: ' + err.message, 'err');
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  ADD / EDIT / DELETE
+// ══════════════════════════════════════════════════════════════
+function openAdd() {
+  editRowIdx = null;
+  document.getElementById('sheetTitle').textContent = 'Add Item';
+  document.getElementById('fName').value  = '';
+  document.getElementById('fAmt').value   = '';
+  document.getElementById('fType').value  = 'Manual';
+  document.getElementById('fPaid').value  = 'Not Paid';
+  document.getElementById('fNote').value  = '';
+  document.getElementById('deleteBtn').style.display = 'none';
+  document.getElementById('saveBtnTxt').textContent  = 'Add';
+  document.getElementById('editOverlay').classList.add('open');
+  setTimeout(() => document.getElementById('fName').focus(), 350);
+}
+
+function openEdit(idx) {
+  const row = sheetData[currentSheet].rows[idx];
+  editRowIdx = idx;
+  document.getElementById('sheetTitle').textContent = 'Edit Item';
+  document.getElementById('fName').value  = row.name;
+  document.getElementById('fAmt').value   = row.amount;
+  document.getElementById('fType').value  = row.type;
+  document.getElementById('fPaid').value  = row.paid ? 'Paid' : 'Not Paid';
+  document.getElementById('fNote').value  = row.notes;
+  document.getElementById('deleteBtn').style.display = 'block';
+  document.getElementById('saveBtnTxt').textContent  = 'Save';
+  document.getElementById('editOverlay').classList.add('open');
+}
+
+function closeSheet() { document.getElementById('editOverlay').classList.remove('open'); }
+function overlayClick(e) { if (e.target.id==='editOverlay') closeSheet(); }
+
+async function saveItem() {
+  const name   = document.getElementById('fName').value.trim();
+  const amount = parseFloat(document.getElementById('fAmt').value) || 0;
+  const type   = document.getElementById('fType').value;
+  const paid   = document.getElementById('fPaid').value === 'Paid';
+  const notes  = document.getElementById('fNote').value.trim();
+  if (!name) { document.getElementById('fName').focus(); return; }
+
+  closeSheet();
+  setSyncing(true);
+
+  try {
+    const data = sheetData[currentSheet];
+    if (editRowIdx !== null) {
+      // Edit existing
+      const row = data.rows[editRowIdx];
+      Object.assign(row, { name, amount, type, paid, notes });
+      await writeRow(currentSheet, row.excelRow, row);
+      showToast('Saved ✓', 'ok');
+    } else {
+      // Add new
+      const newRow = { name, amount, type, paid, notes, excelRow: 0 };
+      const excelRow = await insertRow(currentSheet, newRow);
+      newRow.excelRow = excelRow;
+      data.rows.push(newRow);
+      showToast('Item added ✓', 'ok');
+    }
+    renderContent();
+  } catch(err) {
+    showToast('Save failed: ' + err.message, 'err');
+    console.error(err);
+    // Reload to get fresh state
+    await loadSheet(currentSheet);
+  } finally {
+    setSyncing(false);
+  }
+}
+
+async function deleteItem() {
+  if (editRowIdx === null) return;
+  const row = sheetData[currentSheet].rows[editRowIdx];
+  if (!confirm(`Delete "${row.name}"?`)) return;
+
+  closeSheet();
+  setSyncing(true);
+  try {
+    await deleteRowExcel(currentSheet, row.excelRow);
+    sheetData[currentSheet].rows.splice(editRowIdx, 1);
+    // Adjust excelRow for subsequent rows
+    sheetData[currentSheet].rows.forEach(r => { if (r.excelRow > row.excelRow) r.excelRow--; });
+    renderContent();
+    showToast('Item deleted', 'ok');
+  } catch(err) {
+    showToast('Delete failed: ' + err.message, 'err');
+    await loadSheet(currentSheet);
+  } finally {
+    setSyncing(false);
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  UI HELPERS
+// ══════════════════════════════════════════════════════════════
+function setSyncing(on) {
+  isSyncing = on;
+  document.getElementById('syncBtn').classList.toggle('syncing', on);
+}
+
+function showError(msg) {
+  const el = document.getElementById('errBanner');
+  el.textContent = '⚠ ' + msg;
+  el.style.display = 'block';
+}
+function clearError() {
+  document.getElementById('errBanner').style.display = 'none';
+}
+
+let toastTimer;
+function showToast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (type ? ' ' + type : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.className = 'toast'; }, 2400);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  HANDLE MSAL REDIRECT ON PAGE LOAD
+// ══════════════════════════════════════════════════════════════
+async function init() {
+  loadCfg();
+  if (!CFG.tenantId || !CFG.clientId) return; // stay on login screen
+
+  try {
+    CFG.authority = `https://login.microsoftonline.com/${CFG.tenantId}`;
+    msalInstance  = buildMsal();
+    await msalInstance.initialize();
+
+    const resp = await msalInstance.handleRedirectPromise();
+    if (resp) {
+      accessToken = resp.accessToken;
+      await bootApp();
+      return;
+    }
+
+    const accounts = msalInstance.getAllAccounts();
+    if (accounts.length > 0) {
+      try {
+        const silent = await msalInstance.acquireTokenSilent({ scopes: SCOPES, account: accounts[0] });
+        accessToken = silent.accessToken;
+        await bootApp();
+      } catch(e) { /* silent failed, user must click login */ }
+    }
+  } catch(e) {
+    console.warn('Init error', e);
+  }
+}
+
+init();
+</script>
+</body>
+</html>
