@@ -11,10 +11,14 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,400;0,500;1,400&family=Syne:wght@600;700;800&display=swap" rel="stylesheet">
 
-<!-- MSAL.js — Microsoft Authentication Library (official, CDN) -->
-<script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"
-        integrity="sha384-W9OMzEbNUNPnSQkGBFfqzBjIDGLCQNB+8RsAJdgJnMGKPNgXNBGqLDmGFMK6F6V"
-        crossorigin="anonymous"></script>
+<!-- MSAL.js — Microsoft Authentication Library -->
+<script src="https://alcdn.msauth.net/browser/2.38.3/js/msal-browser.min.js"></script>
+<script>
+  // Fallback if primary CDN fails
+  if (typeof msal === 'undefined') {
+    document.write('<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.38.3/lib/msal-browser.min.js"><\/script>');
+  }
+</script>
 
 <style>
 /* ══════════════════════════════════════════════
