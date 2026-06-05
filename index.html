@@ -339,8 +339,6 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-ui); m
     <!-- CONFIG SECTION -->
     <div class="config-section">
       <h3>App Configuration</h3>
-      <label class="cfg-label">Tenant ID <span style="color:var(--muted)">(your M365 tenant)</span></label>
-      <input class="cfg-input" id="cfgTenantId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
       <label class="cfg-label">Client ID <span style="color:var(--muted)">(Entra app registration)</span></label>
       <input class="cfg-input" id="cfgClientId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
       <div style="font-size:0.62rem;color:var(--muted);margin-top:6px;line-height:1.6">
@@ -509,14 +507,12 @@ function loadCfg() {
     const s = localStorage.getItem('begroting_cfg');
     if (s) { const c = JSON.parse(s); Object.assign(CFG, c); }
   } catch(e){}
-  if (CFG.tenantId) document.getElementById('cfgTenantId').value = CFG.tenantId;
   if (CFG.clientId) document.getElementById('cfgClientId').value = CFG.clientId;
 }
 
 function saveCfg() {
-  CFG.tenantId  = document.getElementById('cfgTenantId').value.trim();
   CFG.clientId  = document.getElementById('cfgClientId').value.trim();
-  CFG.authority = `https://login.microsoftonline.com/${CFG.tenantId}`;
+  CFG.authority = `https://login.microsoftonline.com/consumers`;
   try { localStorage.setItem('begroting_cfg', JSON.stringify(CFG)); } catch(e){}
 }
 
@@ -550,8 +546,8 @@ function buildMsal() {
 
 async function signIn() {
   saveCfg();
-  if (!CFG.tenantId || !CFG.clientId) {
-    showToast('Please fill in Tenant ID and Client ID', 'err');
+  if (!CFG.clientId) {
+    showToast('Please fill in your Client ID', 'err');
     return;
   }
   try {
@@ -1197,7 +1193,7 @@ async function init() {
   if (!CFG.tenantId || !CFG.clientId) return; // stay on login screen
 
   try {
-    CFG.authority = `https://login.microsoftonline.com/${CFG.tenantId}`;
+    CFG.authority = `https://login.microsoftonline.com/consumers`;
     msalInstance  = buildMsal();
     await msalInstance.initialize();
 
