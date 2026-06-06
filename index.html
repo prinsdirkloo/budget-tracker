@@ -378,6 +378,24 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-ui); m
   </div>
 </div>
 
+<!-- ══ SHEET SELECTOR SCREEN ═════════════════════════════════ -->
+<div id="sheetSelectorScreen" style="display:none; min-height:100dvh; flex-direction:column; align-items:center; justify-content:center; padding:32px 24px; background:radial-gradient(ellipse at 50% 30%, rgba(0,214,143,0.06) 0%, transparent 60%), var(--bg);">
+  <div class="login-logo" style="margin-bottom:6px">Choose Sheets</div>
+  <div class="login-sub" style="margin-bottom:32px">Select which sheets to show as tabs</div>
+  <div style="width:100%;max-width:340px">
+    <div id="sheetSelectorList" style="background:var(--surface);border:1px solid var(--border2);border-radius:var(--r-lg);overflow:hidden;max-height:55dvh;overflow-y:auto"></div>
+    <button class="btn-ms" onclick="confirmSheetSelection()" style="margin-top:12px">
+      Confirm Selection
+    </button>
+    <div style="margin-top:10px;text-align:center">
+      <button id="sheetSelectorBack" onclick="showApp()" style="display:none;background:none;border:none;font-family:var(--font-ui);font-size:0.68rem;color:var(--muted2);cursor:pointer;text-decoration:underline">← Back to budget</button>
+    </div>
+    <div style="margin-top:8px;text-align:center">
+      <button onclick="signOut()" style="background:none;border:none;font-family:var(--font-ui);font-size:0.65rem;color:var(--muted);cursor:pointer;text-decoration:underline">Sign out</button>
+    </div>
+  </div>
+</div>
+
 <!-- ══ APP SCREEN ════════════════════════════════════════════ -->
 <div id="appScreen">
 
@@ -472,22 +490,19 @@ let CFG = {
   authority:  '',
   redirectUri: window.location.origin + window.location.pathname,
   // File is chosen via picker — stored by ID and display name
-  savedFileId:   '',   // OneDrive item ID (permanent, folder-independent)
-  savedFileName: '',   // Display name shown in topbar
+  savedFileId:      '',
+  savedFileName:    '',
+  savedSelectedSheets: [], // user's chosen sheet keys
 };
 
 const SCOPES = ['Files.ReadWrite', 'User.Read'];
 
 // Month sheet names & display labels (matches your workbook)
-const MONTHS = [
-  { key:'DEC',       lbl:'Dec 25' },
-  { key:'JAN2026',   lbl:'Jan 26' },
-  { key:'FEB2026',   lbl:'Feb 26' },
-  { key:'MAR2026',   lbl:'Mar 26' },
-  { key:'APR2026',   lbl:'Apr 26' },
-  { key:'MAY2026',   lbl:'May 26' },
-  { key:'June2026',  lbl:'Jun 26' },
-];
+// Sheets are loaded dynamically from the workbook — not hardcoded
+// allSheets: [{ key, lbl }] — all sheets found in the Excel file
+// selectedSheets: [key] — which ones the user wants to show as tabs
+let allSheets      = [];
+let selectedSheets = [];
 
 // Column indices (0-based) in your Excel sheet
 const COL = { item:0, type:1, amount:2, paid:3, moetNog:4, notes:5 };
@@ -523,6 +538,12 @@ function saveCfg() {
 function saveFilePick(id, name) {
   CFG.savedFileId   = id;
   CFG.savedFileName = name;
+  CFG.savedSelectedSheets = [];
+  try { localStorage.setItem('begroting_cfg', JSON.stringify(CFG)); } catch(e){}
+}
+
+function saveSelectedSheets(keys) {
+  CFG.savedSelectedSheets = keys;
   try { localStorage.setItem('begroting_cfg', JSON.stringify(CFG)); } catch(e){}
 }
 
@@ -606,8 +627,8 @@ function signOut() {
 }
 
 function showLogin() {
+  hideAllScreens();
   document.getElementById('loginScreen').style.display = 'flex';
-  document.getElementById('appScreen').style.display   = 'none';
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -615,21 +636,28 @@ function showLogin() {
 // ══════════════════════════════════════════════════════════════
 async function bootApp() {
   document.getElementById('loginScreen').style.display = 'none';
-  // If we already have a saved file ID, go straight to app
   if (CFG.savedFileId) {
     fileId = CFG.savedFileId;
-    showApp();
-    await loadSheet(currentSheet);
+    // Fetch sheet names from workbook
+    await fetchSheetNames();
+    // If user already has a saved selection, use it — otherwise show selector
+    if (CFG.savedSelectedSheets && CFG.savedSelectedSheets.length > 0) {
+      selectedSheets = CFG.savedSelectedSheets;
+      // Make sure currentSheet is still valid
+      if (!selectedSheets.includes(currentSheet)) currentSheet = selectedSheets[0];
+      showApp();
+      await loadSheet(currentSheet);
+    } else {
+      showSheetSelector();
+    }
   } else {
-    // Show file picker
     showPicker();
   }
 }
 
 function showApp() {
-  document.getElementById('loginScreen').style.display  = 'none';
-  document.getElementById('pickerScreen').style.display = 'none';
-  document.getElementById('appScreen').style.display    = 'flex';
+  hideAllScreens();
+  document.getElementById('appScreen').style.display = 'flex';
   renderMonthTabs();
   const name = CFG.savedFileName || 'Budget file';
   document.getElementById('fileLabel').textContent = name + ' · OneDrive ✓';
@@ -638,6 +666,66 @@ function showApp() {
 function changeFile() {
   document.getElementById('appScreen').style.display    = 'none';
   showPicker();
+}
+
+// ══════════════════════════════════════════════════════════════
+//  FETCH SHEET NAMES FROM WORKBOOK
+// ══════════════════════════════════════════════════════════════
+async function fetchSheetNames() {
+  try {
+    const res = await graphGet(`/me/drive/items/${fileId}/workbook/worksheets?$select=id,name,position`);
+    allSheets = (res.value || [])
+      .sort((a, b) => a.position - b.position)
+      .map(s => ({ key: s.name, lbl: s.name }));
+  } catch(err) {
+    console.error('Could not fetch sheet names', err);
+    allSheets = [];
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  SHEET SELECTOR SCREEN
+// ══════════════════════════════════════════════════════════════
+function showSheetSelector(fromSettings = false) {
+  hideAllScreens();
+  const el = document.getElementById('sheetSelectorScreen');
+  el.style.display = 'flex';
+  renderSheetSelector(fromSettings);
+}
+
+function renderSheetSelector(fromSettings = false) {
+  const current = new Set(fromSettings ? selectedSheets : (CFG.savedSelectedSheets || []));
+  document.getElementById('sheetSelectorList').innerHTML = allSheets.map(s => `
+    <label style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--border);cursor:pointer">
+      <input type="checkbox" value="${escAttr(s.key)}" ${current.has(s.key)?'checked':''}
+        style="width:16px;height:16px;accent-color:var(--accent);cursor:pointer;flex-shrink:0" />
+      <span style="font-size:0.82rem;color:var(--text)">${escHtml(s.lbl)}</span>
+    </label>
+  `).join('');
+  document.getElementById('sheetSelectorBack').style.display = fromSettings ? 'block' : 'none';
+}
+
+function confirmSheetSelection() {
+  const checks = document.querySelectorAll('#sheetSelectorList input[type=checkbox]:checked');
+  const keys = Array.from(checks).map(c => c.value);
+  if (!keys.length) { showToast('Select at least one sheet', 'err'); return; }
+  selectedSheets = keys;
+  saveSelectedSheets(keys);
+  if (!selectedSheets.includes(currentSheet)) currentSheet = selectedSheets[0];
+  sheetData = {}; // clear cache on selection change
+  showApp();
+  loadSheet(currentSheet);
+}
+
+function hideAllScreens() {
+  ['loginScreen','pickerScreen','appScreen','sheetSelectorScreen'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  });
+}
+
+function openSheetSettings() {
+  showSheetSelector(true);
 }
 
 // ══════════════════════════════════════════════════════════════
@@ -690,6 +778,7 @@ let pickerAllFiles = [];   // full list from current folder
 let pickerFolderStack = []; // breadcrumb stack [{id, name}]
 
 async function showPicker() {
+  hideAllScreens();
   document.getElementById('pickerScreen').style.display = 'flex';
   document.getElementById('pickerSearch').value = '';
   pickerFolderStack = [];
@@ -779,9 +868,12 @@ async function pickerNavTo(stackIdx) {
 async function pickerSelectFile(id, name) {
   saveFilePick(id, name);
   fileId = id;
-  sheetData = {}; // clear cache
-  showApp();
-  await loadSheet(currentSheet);
+  sheetData = {};
+  // Fetch sheet names then show selector
+  const listEl = document.getElementById('pickerList');
+  listEl.innerHTML = `<div class="load-wrap"><div class="load-spinner"></div><div class="load-txt">Reading workbook...</div></div>`;
+  await fetchSheetNames();
+  showSheetSelector(false);
 }
 
 function formatBytes(b) {
@@ -925,11 +1017,14 @@ async function syncNow() {
 let activeFilter = 'all';
 
 function renderMonthTabs() {
+  const tabs = allSheets.filter(s => selectedSheets.includes(s.key));
   document.getElementById('monthTabs').innerHTML =
-    MONTHS.map(m => `
+    tabs.map(m => `
       <button class="month-pill ${m.key===currentSheet?'active':''}"
-        onclick="switchMonth('${m.key}')">${m.lbl}</button>
-    `).join('') + '<div style="width:8px;flex-shrink:0"></div>';
+        onclick="switchMonth('${escAttr(m.key)}')">${escHtml(m.lbl)}</button>
+    `).join('') +
+    `<button class="month-pill" onclick="openSheetSettings()" title="Manage sheets" style="flex-shrink:0;border-style:dashed">⊕</button>` +
+    '<div style="width:8px;flex-shrink:0"></div>';
 }
 
 function switchMonth(key) {
