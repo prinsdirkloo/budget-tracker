@@ -298,7 +298,46 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-ui); m
   font-size: 0.72rem; color: var(--danger); line-height: 1.5; display: none;
 }
 
-/* ── TOAST ── */
+/* ── MULTI-SELECT ── */
+.item-card.selected {
+  background: rgba(0,214,143,0.07);
+  border-color: rgba(0,214,143,0.4);
+}
+.item-card.selected::before { background: var(--accent); }
+.select-check {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid var(--border2); background: var(--surface2);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.65rem; color: transparent; flex-shrink: 0;
+  transition: all 0.15s;
+}
+.item-card.selected .select-check {
+  background: var(--accent); border-color: var(--accent); color: #080b10;
+}
+.bulk-bar {
+  position: fixed; bottom: calc(18px + var(--safe-b)); left: 12px; right: 12px; z-index: 200;
+  background: var(--surface2); border: 1px solid var(--border2);
+  border-radius: var(--r-lg); padding: 10px 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  box-shadow: 0 4px 24px rgba(0,0,0,0.4);
+  transform: translateY(100px); opacity: 0;
+  transition: transform 0.25s cubic-bezier(.4,0,.2,1), opacity 0.25s;
+  pointer-events: none;
+}
+.bulk-bar.visible { transform: translateY(0); opacity: 1; pointer-events: all; }
+.bulk-info { font-size: 0.75rem; color: var(--text2); }
+.bulk-info strong { color: var(--accent); }
+.bulk-actions { display: flex; gap: 6px; }
+.bulk-btn {
+  padding: 7px 14px; border-radius: 8px;
+  font-family: var(--font-ui); font-size: 0.75rem; font-weight: 500;
+  border: none; cursor: pointer; transition: opacity 0.12s;
+}
+.bulk-btn-paid   { background: var(--accent); color: #080b10; }
+.bulk-btn-unpaid { background: var(--surface); color: var(--text2); border: 1px solid var(--border2); }
+.bulk-btn-cancel { background: none; color: var(--muted2); border: 1px solid var(--border); }
+
+/* ── SPACER ── */
 .toast {
   position: fixed; bottom: calc(74px + var(--safe-b)); left: 50%;
   transform: translateX(-50%) translateY(8px);
@@ -408,6 +447,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-ui); m
       </div>
       <div class="topbar-actions">
         <button class="icon-btn" id="syncBtn" onclick="syncNow()" title="Sync">↻</button>
+        <button class="icon-btn" id="selectModeBtn" onclick="toggleSelectMode()" title="Multi-select" style="font-size:0.65rem">Select</button>
         <button class="icon-btn" onclick="changeFile()" title="Change file" style="font-size:0.65rem">📁</button>
         <button class="icon-btn" onclick="signOut()" title="Sign out" style="font-size:0.7rem">Sign Out</button>
       </div>
@@ -463,7 +503,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-ui); m
     </div>
     <div class="fgrp">
       <label class="flbl">Notes (optional)</label>
-      <input class="finput" id="fNote" placeholder="Optional note..." />
+      <textarea class="finput" id="fNote" placeholder="Optional note..." rows="3" style="resize:none;overflow-y:auto;line-height:1.5;min-height:72px"></textarea>
     </div>
     <div class="btn-row">
       <button class="btn btn-ghost" onclick="closeSheet()">Cancel</button>
@@ -472,6 +512,16 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-ui); m
         <span id="saveBtnTxt">Save</span>
       </button>
     </div>
+  </div>
+</div>
+
+<!-- BULK ACTION BAR -->
+<div class="bulk-bar" id="bulkBar">
+  <div class="bulk-info"><strong id="bulkCount">0</strong> selected</div>
+  <div class="bulk-actions">
+    <button class="bulk-btn bulk-btn-cancel" onclick="exitSelectMode()">Cancel</button>
+    <button class="bulk-btn bulk-btn-unpaid" onclick="bulkMarkPaid(false)">Mark Unpaid</button>
+    <button class="bulk-btn bulk-btn-paid" onclick="bulkMarkPaid(true)">Mark Paid ✓</button>
   </div>
 </div>
 
@@ -515,8 +565,10 @@ let accessToken  = null;
 let fileId       = null;
 let currentSheet = 'June2026';
 let sheetData    = {};   // { sheetName: { rows: [...], income: 0, summaryRows: [...] } }
-let editRowIdx   = null; // null=add, number=edit (0-based data row index)
-let isSyncing    = false;
+let editRowIdx    = null; // null=add, number=edit (0-based data row index)
+let isSyncing     = false;
+let selectMode    = false;       // whether multi-select is active
+let selectedIdxs  = new Set();   // indices of selected rows
 
 // ══════════════════════════════════════════════════════════════
 //  PERSISTED CONFIG
@@ -1028,6 +1080,7 @@ function renderMonthTabs() {
 }
 
 function switchMonth(key) {
+  if (selectMode) exitSelectMode();
   currentSheet = key;
   renderMonthTabs();
   if (sheetData[key]) {
@@ -1120,6 +1173,23 @@ function renderContent() {
 }
 
 function renderRow(row, idx) {
+  const isSel = selectedIdxs.has(idx);
+  if (selectMode) {
+    return `
+      <div class="item-card ${row.paid?'paid':''} ${isSel?'selected':''}" onclick="toggleSelect(${idx})">
+        <div class="item-left">
+          <div class="iname">${escHtml(row.name)}</div>
+          <div class="imeta">
+            <span class="tag ${row.type==='Debit'?'debit':'manual'}">${row.type}</span>
+            <span class="iamt">${fmt(row.amount)}</span>
+          </div>
+          ${row.notes ? `<div class="inote">${escHtml(row.notes)}</div>` : ''}
+        </div>
+        <div class="item-right">
+          <div class="select-check">${isSel?'✓':''}</div>
+        </div>
+      </div>`;
+  }
   return `
     <div class="item-card ${row.paid?'paid':''}" onclick="openEdit(${idx})">
       <div class="item-left">
@@ -1165,8 +1235,76 @@ async function togglePaid(e, idx) {
 }
 
 // ══════════════════════════════════════════════════════════════
-//  ADD / EDIT / DELETE
+//  MULTI-SELECT
 // ══════════════════════════════════════════════════════════════
+function toggleSelectMode() {
+  selectMode = !selectMode;
+  selectedIdxs.clear();
+  const btn = document.getElementById('selectModeBtn');
+  if (selectMode) {
+    btn.style.background    = 'var(--accent-bg)';
+    btn.style.borderColor   = 'var(--accent)';
+    btn.style.color         = 'var(--accent)';
+    // Hide FAB while in select mode
+    document.querySelector('.fab').style.display = 'none';
+  } else {
+    btn.style.background  = '';
+    btn.style.borderColor = '';
+    btn.style.color       = '';
+    document.querySelector('.fab').style.display = '';
+  }
+  updateBulkBar();
+  renderContent();
+}
+
+function exitSelectMode() {
+  selectMode = false;
+  selectedIdxs.clear();
+  const btn = document.getElementById('selectModeBtn');
+  btn.style.background = btn.style.borderColor = btn.style.color = '';
+  document.querySelector('.fab').style.display = '';
+  updateBulkBar();
+  renderContent();
+}
+
+function toggleSelect(idx) {
+  if (selectedIdxs.has(idx)) selectedIdxs.delete(idx);
+  else selectedIdxs.add(idx);
+  updateBulkBar();
+  renderContent();
+}
+
+function updateBulkBar() {
+  const bar = document.getElementById('bulkBar');
+  const count = selectedIdxs.size;
+  document.getElementById('bulkCount').textContent = count;
+  if (selectMode && count > 0) bar.classList.add('visible');
+  else bar.classList.remove('visible');
+}
+
+async function bulkMarkPaid(paid) {
+  if (!selectedIdxs.size) return;
+  const rows = sheetData[currentSheet].rows;
+  const targets = Array.from(selectedIdxs).map(i => rows[i]);
+
+  // Optimistic UI update
+  targets.forEach(r => r.paid = paid);
+  exitSelectMode();
+
+  setSyncing(true);
+  try {
+    // Write all in parallel
+    await Promise.all(targets.map(r => writeCellPaid(currentSheet, r.excelRow, paid)));
+    showToast(`${targets.length} item${targets.length!==1?'s':''} marked as ${paid?'paid':'unpaid'} ✓`, 'ok');
+  } catch(err) {
+    // Revert on failure
+    targets.forEach(r => r.paid = !paid);
+    renderContent();
+    showToast('Update failed: ' + err.message, 'err');
+  } finally {
+    setSyncing(false);
+  }
+}
 function openAdd() {
   editRowIdx = null;
   document.getElementById('sheetTitle').textContent = 'Add Item';
