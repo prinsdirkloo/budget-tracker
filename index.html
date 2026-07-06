@@ -206,6 +206,10 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-ui); m
 .item-card.paid { background: rgba(0,214,143,0.03); border-color: rgba(0,214,143,0.15); }
 .item-card.paid::before { background: var(--accent); }
 .item-card.paid .iname { color: var(--muted2); text-decoration: line-through; text-decoration-color: var(--muted); }
+.item-card.partial { background: rgba(255,179,71,0.04); border-color: rgba(255,179,71,0.2); }
+.item-card.partial::before { background: var(--warn); }
+.ipartial-bar { height: 3px; border-radius: 2px; background: var(--surface2); margin-top: 5px; overflow: hidden; }
+.ipartial-fill { height: 100%; border-radius: 2px; background: var(--warn); transition: width 0.3s; }
 
 .item-left { min-width: 0; }
 .iname { font-size: 0.78rem; font-weight: 500; color: var(--text); margin-bottom: 3px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -495,11 +499,17 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-ui); m
       </div>
     </div>
     <div class="fgrp">
-      <label class="flbl">Paid?</label>
+      <label class="flbl">Status</label>
       <select class="fselect" id="fPaid">
         <option value="Not Paid">Not Paid</option>
+        <option value="Partial">Partial</option>
         <option value="Paid">Paid ✓</option>
       </select>
+    </div>
+    <div class="fgrp" id="fSpentGroup">
+      <label class="flbl">Amount Spent so far (R)</label>
+      <input class="finput" id="fSpent" type="number" step="0.01" placeholder="0.00" inputmode="decimal" oninput="onSpentInput()" />
+      <div id="fSpentRemaining" style="font-size:0.65rem;color:var(--warn);margin-top:4px;min-height:16px"></div>
     </div>
     <div class="fgrp">
       <label class="flbl">Notes (optional)</label>
@@ -555,7 +565,7 @@ let allSheets      = [];
 let selectedSheets = [];
 
 // Column indices (0-based) in your Excel sheet
-const COL = { item:0, type:1, amount:2, paid:3, moetNog:4, notes:5 };
+const COL = { item:0, type:1, amount:2, paid:3, moetNog:4, notes:5, spent:6 };
 
 // ══════════════════════════════════════════════════════════════
 //  STATE
@@ -978,12 +988,20 @@ function parseSheetValues(sheetName, values) {
       }
       continue;
     }
+    const statusRaw = String(r[COL.paid]  || 'Not Paid').trim();
+    const amount    = parseFloat(r[COL.amount]) || 0;
+    const spent     = parseFloat(r[COL.spent])  || 0;
+    // Derive status from Excel value + spent amount
+    let status = statusRaw;
+    if (spent > 0 && spent < amount) status = 'Partial';
+    if (amount > 0 && spent >= amount) status = 'Paid';
     rows.push({
-      excelRow: i + 1, // 1-based Excel row
+      excelRow: i + 1,
       name:   itemName,
       type:   String(r[COL.type]  || 'Manual').trim(),
-      amount: parseFloat(r[COL.amount]) || 0,
-      paid:   String(r[COL.paid]  || 'Not Paid').trim() === 'Paid',
+      amount,
+      status, // 'Paid' | 'Not Paid' | 'Partial'
+      spent,
       notes:  String(r[COL.notes] || '').trim(),
     });
   }
@@ -995,28 +1013,34 @@ function parseSheetValues(sheetName, values) {
 //  WRITE BACK TO EXCEL
 // ══════════════════════════════════════════════════════════════
 
-// Update a single cell — used for toggling paid status
-async function writeCellPaid(sheetName, excelRow, paid) {
-  const cellAddr = `D${excelRow}`; // Column D = Het
-  const moetNog  = paid ? 0 : (sheetData[sheetName].rows.find(r=>r.excelRow===excelRow)?.amount || 0);
+// Update status + spent for a row (toggle or bulk)
+async function writeCellPaid(sheetName, excelRow, status, spent) {
+  const row     = sheetData[sheetName].rows.find(r => r.excelRow === excelRow);
+  const amount  = row ? row.amount : 0;
+  const spentVal = (spent !== undefined) ? spent : (status === 'Paid' ? amount : 0);
+  const moetNog  = Math.max(0, amount - spentVal);
+  // Write D (status), E (moet nog), G (spent) together
   await graphPatch(
-    `/me/drive/items/${fileId}/workbook/worksheets/${encodeURIComponent(sheetName)}/range(address='${cellAddr}')`,
-    { values: [[paid ? 'Paid' : 'Not Paid']] }
+    `/me/drive/items/${fileId}/workbook/worksheets/${encodeURIComponent(sheetName)}/range(address='D${excelRow}')`,
+    { values: [[status]] }
   );
-  // Also update Moet Nog (col E)
   await graphPatch(
     `/me/drive/items/${fileId}/workbook/worksheets/${encodeURIComponent(sheetName)}/range(address='E${excelRow}')`,
     { values: [[moetNog]] }
   );
+  await graphPatch(
+    `/me/drive/items/${fileId}/workbook/worksheets/${encodeURIComponent(sheetName)}/range(address='G${excelRow}')`,
+    { values: [[spentVal]] }
+  );
 }
 
-// Write a full row (for add/edit)
+// Write a full row A:G (for add/edit)
 async function writeRow(sheetName, excelRow, row) {
-  const addr = `A${excelRow}:F${excelRow}`;
-  const moetNog = row.paid ? 0 : row.amount;
+  const addr    = `A${excelRow}:G${excelRow}`;
+  const moetNog = Math.max(0, row.amount - (row.spent || 0));
   await graphPatch(
     `/me/drive/items/${fileId}/workbook/worksheets/${encodeURIComponent(sheetName)}/range(address='${addr}')`,
-    { values: [[row.name, row.type, row.amount, row.paid ? 'Paid' : 'Not Paid', moetNog, row.notes]] }
+    { values: [[row.name, row.type, row.amount, row.status, moetNog, row.notes, row.spent || 0]] }
   );
 }
 
@@ -1029,7 +1053,7 @@ async function insertRow(sheetName, row) {
 
   // Insert a blank row first, then write data
   await graphPost(
-    `/me/drive/items/${fileId}/workbook/worksheets/${encodeURIComponent(sheetName)}/range(address='A${newRow}:F${newRow}')/insert`,
+    `/me/drive/items/${fileId}/workbook/worksheets/${encodeURIComponent(sheetName)}/range(address='A${newRow}:G${newRow}')/insert`,
     { shift: 'Down' }
   );
   row.excelRow = newRow;
@@ -1091,13 +1115,17 @@ function switchMonth(key) {
 }
 
 function getSummary(data) {
-  const rows = data.rows || [];
+  const rows      = data.rows || [];
   const totalExp  = rows.reduce((s,r) => s + r.amount, 0);
-  const paid      = rows.filter(r=>r.paid).reduce((s,r)=>s+r.amount,0);
-  const outstanding = rows.filter(r=>!r.paid).reduce((s,r)=>s+r.amount,0);
-  const pct       = totalExp > 0 ? Math.round(paid/totalExp*100) : 0;
+  // "spent" = sum of actual spent amounts across all rows
+  const spent     = rows.reduce((s,r) => s + (r.spent || 0), 0);
+  // outstanding = sum of (amount - spent) for unpaid/partial rows
+  const outstanding = rows.filter(r=>r.status!=='Paid').reduce((s,r)=>s+Math.max(0,r.amount-(r.spent||0)),0);
+  const pct       = totalExp > 0 ? Math.round(spent/totalExp*100) : 0;
   const available = data.income - totalExp;
-  return { totalExp, paid, outstanding, pct, available, income: data.income };
+  const paidCount = rows.filter(r=>r.status==='Paid').length;
+  const partialCount = rows.filter(r=>r.status==='Partial').length;
+  return { totalExp, spent, outstanding, pct, available, income: data.income, paidCount, partialCount, total: rows.length };
 }
 
 function fmt(n) {
@@ -1119,12 +1147,16 @@ function renderContent() {
   const s = getSummary(data);
   const rows = data.rows;
 
-  const filtered = activeFilter === 'all'    ? rows
-                 : activeFilter === 'unpaid' ? rows.filter(r=>!r.paid)
-                 :                             rows.filter(r=>r.paid);
+  const filtered = activeFilter === 'all'     ? rows
+                 : activeFilter === 'unpaid'  ? rows.filter(r=>r.status!=='Paid')
+                 : activeFilter === 'partial' ? rows.filter(r=>r.status==='Partial')
+                 :                              rows.filter(r=>r.status==='Paid');
 
   const debits  = filtered.filter(r=>r.type==='Debit');
   const manuals = filtered.filter(r=>r.type!=='Debit');
+  const unpaidCount   = rows.filter(r=>r.status!=='Paid').length;
+  const partialCount  = rows.filter(r=>r.status==='Partial').length;
+  const paidCount     = rows.filter(r=>r.status==='Paid').length;
 
   document.getElementById('content').innerHTML = `
     <div class="summary-grid">
@@ -1133,8 +1165,8 @@ function renderContent() {
         <div class="sum-val c-white">${fmt(s.income)}</div>
       </div>
       <div class="sum-card">
-        <div class="sum-lbl">Paid</div>
-        <div class="sum-val c-green">${fmt(s.paid)}</div>
+        <div class="sum-lbl">Spent</div>
+        <div class="sum-val c-green">${fmt(s.spent)}</div>
       </div>
       <div class="sum-card">
         <div class="sum-lbl">Outstanding</div>
@@ -1144,7 +1176,7 @@ function renderContent() {
 
     <div class="prog-wrap">
       <div class="prog-meta">
-        <span>${s.pct}% paid (${rows.filter(r=>r.paid).length}/${rows.length})</span>
+        <span>${s.pct}% spent · ${paidCount} paid${partialCount?', '+partialCount+' partial':''}</span>
         <span>Available: <strong class="${s.available>=0?'c-green':'c-red'}">${s.available<0?'-':''}${fmt(s.available)}</strong></span>
       </div>
       <div class="prog-track"><div class="prog-fill" style="width:${Math.min(s.pct,100)}%"></div></div>
@@ -1152,8 +1184,9 @@ function renderContent() {
 
     <div class="filter-row">
       <button class="filter-pill ${activeFilter==='all'?'active':''}" onclick="setFilter('all')">All (${rows.length})</button>
-      <button class="filter-pill ${activeFilter==='unpaid'?'active':''}" onclick="setFilter('unpaid')">Outstanding (${rows.filter(r=>!r.paid).length})</button>
-      <button class="filter-pill ${activeFilter==='paid'?'active':''}" onclick="setFilter('paid')">Paid (${rows.filter(r=>r.paid).length})</button>
+      <button class="filter-pill ${activeFilter==='unpaid'?'active':''}" onclick="setFilter('unpaid')">Outstanding (${unpaidCount})</button>
+      ${partialCount ? `<button class="filter-pill ${activeFilter==='partial'?'active':''}" onclick="setFilter('partial')">Partial (${partialCount})</button>` : ''}
+      <button class="filter-pill ${activeFilter==='paid'?'active':''}" onclick="setFilter('paid')">Paid (${paidCount})</button>
     </div>
 
     ${debits.length ? `
@@ -1173,16 +1206,29 @@ function renderContent() {
 }
 
 function renderRow(row, idx) {
-  const isSel = selectedIdxs.has(idx);
+  const isSel    = selectedIdxs.has(idx);
+  const isPaid   = row.status === 'Paid';
+  const isPartial= row.status === 'Partial';
+  const pct      = row.amount > 0 ? Math.min(100, Math.round((row.spent||0)/row.amount*100)) : 0;
+  const remaining= Math.max(0, row.amount - (row.spent||0));
+
+  const cardClass = isPaid ? 'paid' : isPartial ? 'partial' : '';
+  const partialBar = isPartial ? `
+    <div class="ipartial-bar">
+      <div class="ipartial-fill" style="width:${pct}%"></div>
+    </div>
+    <div style="font-size:0.6rem;color:var(--warn);margin-top:2px">${fmt(row.spent)} spent · ${fmt(remaining)} remaining</div>` : '';
+
   if (selectMode) {
     return `
-      <div class="item-card ${row.paid?'paid':''} ${isSel?'selected':''}" onclick="toggleSelect(${idx})">
+      <div class="item-card ${cardClass} ${isSel?'selected':''}" onclick="toggleSelect(${idx})">
         <div class="item-left">
           <div class="iname">${escHtml(row.name)}</div>
           <div class="imeta">
             <span class="tag ${row.type==='Debit'?'debit':'manual'}">${row.type}</span>
             <span class="iamt">${fmt(row.amount)}</span>
           </div>
+          ${partialBar}
           ${row.notes ? `<div class="inote">${escHtml(row.notes)}</div>` : ''}
         </div>
         <div class="item-right">
@@ -1191,17 +1237,18 @@ function renderRow(row, idx) {
       </div>`;
   }
   return `
-    <div class="item-card ${row.paid?'paid':''}" onclick="openEdit(${idx})">
+    <div class="item-card ${cardClass}" onclick="openEdit(${idx})">
       <div class="item-left">
         <div class="iname">${escHtml(row.name)}</div>
         <div class="imeta">
           <span class="tag ${row.type==='Debit'?'debit':'manual'}">${row.type}</span>
           <span class="iamt">${fmt(row.amount)}</span>
         </div>
+        ${partialBar}
         ${row.notes ? `<div class="inote">${escHtml(row.notes)}</div>` : ''}
       </div>
       <div class="item-right">
-        <div class="toggle ${row.paid?'on':''}" onclick="togglePaid(event,${idx})">
+        <div class="toggle ${isPaid?'on':''}" onclick="togglePaid(event,${idx})" title="${isPartial?'Tap to mark fully paid':''}">
           <div class="toggle-k"></div>
         </div>
       </div>
@@ -1221,14 +1268,18 @@ async function togglePaid(e, idx) {
   e.stopPropagation();
   const data = sheetData[currentSheet];
   const row  = data.rows[idx];
-  row.paid   = !row.paid;
-  renderContent(); // optimistic UI
+  // Toggle: Not Paid → Paid, Partial → Paid, Paid → Not Paid
+  const prev = row.status;
+  row.status = (prev === 'Paid') ? 'Not Paid' : 'Paid';
+  if (row.status === 'Paid') row.spent = row.amount;
+  if (row.status === 'Not Paid') row.spent = 0;
+  renderContent();
 
   try {
-    await writeCellPaid(currentSheet, row.excelRow, row.paid);
-    showToast(row.paid ? '✓ Marked as paid' : '○ Unpaid', 'ok');
+    await writeCellPaid(currentSheet, row.excelRow, row.status, row.spent);
+    showToast(row.status === 'Paid' ? '✓ Marked as paid' : '○ Unpaid', 'ok');
   } catch(err) {
-    row.paid = !row.paid; // revert
+    row.status = prev; // revert
     renderContent();
     showToast('Could not update: ' + err.message, 'err');
   }
@@ -1284,21 +1335,23 @@ function updateBulkBar() {
 
 async function bulkMarkPaid(paid) {
   if (!selectedIdxs.size) return;
-  const rows = sheetData[currentSheet].rows;
+  const rows    = sheetData[currentSheet].rows;
   const targets = Array.from(selectedIdxs).map(i => rows[i]);
+  const newStatus = paid ? 'Paid' : 'Not Paid';
 
-  // Optimistic UI update
-  targets.forEach(r => r.paid = paid);
+  // Optimistic UI
+  targets.forEach(r => {
+    r.status = newStatus;
+    r.spent  = paid ? r.amount : 0;
+  });
   exitSelectMode();
 
   setSyncing(true);
   try {
-    // Write all in parallel
-    await Promise.all(targets.map(r => writeCellPaid(currentSheet, r.excelRow, paid)));
+    await Promise.all(targets.map(r => writeCellPaid(currentSheet, r.excelRow, r.status, r.spent)));
     showToast(`${targets.length} item${targets.length!==1?'s':''} marked as ${paid?'paid':'unpaid'} ✓`, 'ok');
   } catch(err) {
-    // Revert on failure
-    targets.forEach(r => r.paid = !paid);
+    targets.forEach(r => { r.status = paid ? 'Not Paid' : 'Paid'; r.spent = paid ? 0 : r.amount; });
     renderContent();
     showToast('Update failed: ' + err.message, 'err');
   } finally {
@@ -1312,7 +1365,9 @@ function openAdd() {
   document.getElementById('fAmt').value   = '';
   document.getElementById('fType').value  = 'Manual';
   document.getElementById('fPaid').value  = 'Not Paid';
+  document.getElementById('fSpent').value = '';
   document.getElementById('fNote').value  = '';
+  document.getElementById('fSpentRemaining').textContent = '';
   document.getElementById('deleteBtn').style.display = 'none';
   document.getElementById('saveBtnTxt').textContent  = 'Add';
   document.getElementById('editOverlay').classList.add('open');
@@ -1326,11 +1381,34 @@ function openEdit(idx) {
   document.getElementById('fName').value  = row.name;
   document.getElementById('fAmt').value   = row.amount;
   document.getElementById('fType').value  = row.type;
-  document.getElementById('fPaid').value  = row.paid ? 'Paid' : 'Not Paid';
+  document.getElementById('fPaid').value  = row.status || 'Not Paid';
+  document.getElementById('fSpent').value = row.spent || '';
   document.getElementById('fNote').value  = row.notes;
   document.getElementById('deleteBtn').style.display = 'block';
   document.getElementById('saveBtnTxt').textContent  = 'Save';
+  updateSpentRemaining();
   document.getElementById('editOverlay').classList.add('open');
+}
+
+function onSpentInput() {
+  // Auto-set status based on spent vs budget
+  const amount = parseFloat(document.getElementById('fAmt').value) || 0;
+  const spent  = parseFloat(document.getElementById('fSpent').value) || 0;
+  if (spent <= 0)            document.getElementById('fPaid').value = 'Not Paid';
+  else if (spent >= amount)  document.getElementById('fPaid').value = 'Paid';
+  else                       document.getElementById('fPaid').value = 'Partial';
+  updateSpentRemaining();
+}
+
+function updateSpentRemaining() {
+  const amount = parseFloat(document.getElementById('fAmt').value) || 0;
+  const spent  = parseFloat(document.getElementById('fSpent').value) || 0;
+  const el = document.getElementById('fSpentRemaining');
+  if (spent > 0 && spent < amount) {
+    el.textContent = `${fmt(spent)} spent · ${fmt(amount - spent)} remaining`;
+  } else {
+    el.textContent = '';
+  }
 }
 
 function closeSheet() { document.getElementById('editOverlay').classList.remove('open'); }
@@ -1340,7 +1418,8 @@ async function saveItem() {
   const name   = document.getElementById('fName').value.trim();
   const amount = parseFloat(document.getElementById('fAmt').value) || 0;
   const type   = document.getElementById('fType').value;
-  const paid   = document.getElementById('fPaid').value === 'Paid';
+  const status = document.getElementById('fPaid').value;
+  const spent  = parseFloat(document.getElementById('fSpent').value) || (status === 'Paid' ? amount : 0);
   const notes  = document.getElementById('fNote').value.trim();
   if (!name) { document.getElementById('fName').focus(); return; }
 
@@ -1350,14 +1429,12 @@ async function saveItem() {
   try {
     const data = sheetData[currentSheet];
     if (editRowIdx !== null) {
-      // Edit existing
       const row = data.rows[editRowIdx];
-      Object.assign(row, { name, amount, type, paid, notes });
+      Object.assign(row, { name, amount, type, status, spent, notes });
       await writeRow(currentSheet, row.excelRow, row);
       showToast('Saved ✓', 'ok');
     } else {
-      // Add new
-      const newRow = { name, amount, type, paid, notes, excelRow: 0 };
+      const newRow = { name, amount, type, status, spent, notes, excelRow: 0 };
       const excelRow = await insertRow(currentSheet, newRow);
       newRow.excelRow = excelRow;
       data.rows.push(newRow);
@@ -1367,7 +1444,6 @@ async function saveItem() {
   } catch(err) {
     showToast('Save failed: ' + err.message, 'err');
     console.error(err);
-    // Reload to get fresh state
     await loadSheet(currentSheet);
   } finally {
     setSyncing(false);
