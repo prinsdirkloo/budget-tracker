@@ -48,7 +48,7 @@ const state = {
 
 const demoMonths = [
   {
-    name: 'DEC 2026', salary: 99566.75, rental: 16650, salaryReceived: true, rentalReceived: false, currentBalance: 42500, balanceDate: new Date().toISOString(),
+    name: 'DEC 2026', salary: 99566.75, rental: 16650, salaryReceived: true, rentalReceived: false, salaryReceivedAt: new Date(Date.now() - 86400000).toISOString(), rentalReceivedAt: '', currentBalance: 42500, balanceDate: new Date().toISOString(),
     rows: [
       { name: 'Home loan', type: 'Debit', amount: 18847.19, status: 'Paid', spent: 18847.19, notes: '' },
       { name: 'Vehicle finance', type: 'Debit', amount: 6672.95, status: 'Not Paid', spent: 0, notes: '' },
@@ -74,10 +74,16 @@ function monthSummary(month) {
   const paid = rows.reduce((total, row) => total + num(row.spent), 0);
   const outstanding = rows.reduce((total, row) => total + Math.max(0, num(row.amount) - num(row.spent)), 0);
   const income = monthIncome(month);
-  const pendingIncome = (month?.salaryReceived ? 0 : num(month?.salary)) + (month?.rentalReceived ? 0 : num(month?.rental));
   const currentBalance = month?.currentBalance == null || month.currentBalance === '' ? null : num(month.currentBalance);
-  const afterBills = currentBalance == null ? null : currentBalance + pendingIncome - outstanding;
-  return { budgeted, paid, outstanding, income, remaining: income - budgeted, pendingIncome, currentBalance, afterBills, percent: budgeted ? Math.min(100, Math.round((paid / budgeted) * 100)) : 0 };
+  const balanceDate = month?.balanceDate ? new Date(month.balanceDate).getTime() : NaN;
+  const salaryReceivedAt = month?.salaryReceivedAt ? new Date(month.salaryReceivedAt).getTime() : NaN;
+  const rentalReceivedAt = month?.rentalReceivedAt ? new Date(month.rentalReceivedAt).getTime() : NaN;
+  const receivedSinceBalance = Number.isFinite(balanceDate)
+    ? (Number.isFinite(salaryReceivedAt) && salaryReceivedAt > balanceDate ? num(month.salary) : 0)
+      + (Number.isFinite(rentalReceivedAt) && rentalReceivedAt > balanceDate ? num(month.rental) : 0)
+    : 0;
+  const afterBills = currentBalance == null ? null : currentBalance + receivedSinceBalance - outstanding;
+  return { budgeted, paid, outstanding, income, remaining: income - budgeted, receivedSinceBalance, currentBalance, afterBills, percent: budgeted ? Math.min(100, Math.round((paid / budgeted) * 100)) : 0 };
 }
 
 function moneyOrDash(value) { return value == null ? '—' : money(value); }
@@ -205,7 +211,7 @@ function readLegacyMonth(sheet) {
     rows.push({ name, type: textOf(values.getCell(2)) || 'Manual', amount, status, spent, notes: textOf(values.getCell(6)) });
   }
   const income = readIncomeFromLegacy(sheet);
-  return { name: sheet.name, salary: income.salary, rental: income.rental, salaryReceived: false, rentalReceived: false, currentBalance: null, balanceDate: '', incomeNeedsReview: income.needsReview, rows };
+  return { name: sheet.name, salary: income.salary, rental: income.rental, salaryReceived: false, rentalReceived: false, salaryReceivedAt: '', rentalReceivedAt: '', currentBalance: null, balanceDate: '', incomeNeedsReview: income.needsReview, rows };
 }
 
 async function readWorkbook(buffer) {
@@ -238,6 +244,8 @@ async function readWorkbook(buffer) {
         balanceDate: textOf(sheet.getCell('J7')),
         salaryReceived: textOf(sheet.getCell('J8')).toLowerCase() === 'received',
         rentalReceived: textOf(sheet.getCell('J9')).toLowerCase() === 'received',
+        salaryReceivedAt: textOf(sheet.getCell('J10')),
+        rentalReceivedAt: textOf(sheet.getCell('J11')),
         incomeNeedsReview: false,
       });
     });
@@ -301,6 +309,8 @@ function addMonthSheet(workbook, month) {
     ['Balance as of', month.balanceDate || ''],
     ['Salary received', month.salaryReceived ? 'Received' : 'Expected'],
     ['Rental received', month.rentalReceived ? 'Received' : 'Expected'],
+    ['Salary received at', month.salaryReceivedAt || ''],
+    ['Rental received at', month.rentalReceivedAt || ''],
   ];
   balanceRows.forEach(([label, value], index) => {
     const rowNumber = index + 6;
@@ -459,7 +469,7 @@ function appView() {
           <article class="summary-card"><div class="summary-label">Paid so far</div><strong class="summary-value">${money(summary.paid)}</strong><div class="summary-foot">${paidCount} of ${month.rows.length} fully paid</div></article>
           <article class="summary-card"><div class="summary-label">Still to pay</div><strong class="summary-value">${money(summary.outstanding)}</strong><div class="summary-foot">${openCount} payment${openCount === 1 ? '' : 's'} remaining</div></article>
           <article class="summary-card"><div class="summary-label">Bank balance <button data-action="edit-balance">${summary.currentBalance == null ? 'Add' : 'Edit'}</button></div><strong class="summary-value">${moneyOrDash(summary.currentBalance)}</strong><div class="summary-foot">${escapeHtml(balanceDateLabel(month.balanceDate))}</div></article>
-          <article class="summary-card primary"><div class="summary-label">Available after bills</div><strong class="summary-value">${moneyOrDash(summary.afterBills)}</strong><div class="summary-foot">Balance + income due − still to pay · planned left ${money(summary.remaining)}</div></article>
+          <article class="summary-card primary"><div class="summary-label">Available after bills</div><strong class="summary-value">${moneyOrDash(summary.afterBills)}</strong><div class="summary-foot">Balance + income received since snapshot − still to pay · planned left ${money(summary.remaining)}</div></article>
         </section>
         <section class="income-strip" aria-label="Income sources">
           <div class="income-source"><div class="income-icon">↗</div><div class="income-detail"><div class="income-title">Salary</div><div class="income-amount">${money(month.salary)}</div><div class="income-date">${escapeHtml(dates.salary)}</div><button class="income-received ${month.salaryReceived ? 'done' : ''}" data-action="toggle-income-received" data-source="salary">${month.salaryReceived ? '✓ Received' : 'Mark received'}</button></div></div>
@@ -516,7 +526,7 @@ function renderModal() {
     return `<div class="overlay open" data-action="overlay-close"><section class="sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="sheet-handle"></div><div class="sheet-head"><div><div class="sheet-title" id="modal-title">Update bank balance</div><div class="sheet-caption">Enter the balance shown by your bank now. This captures unbudgeted spending without adding every purchase separately.</div></div><button class="close-button" data-action="close-modal" aria-label="Close">×</button></div>
       <form data-form="balance"><label class="field"><span class="field-label">Current account balance (R)</span><input class="field-control" name="currentBalance" type="number" inputmode="decimal" step="0.01" required value="${month.currentBalance == null ? '' : escapeHtml(month.currentBalance)}" placeholder="0.00" /></label>
-        <div class="field-help">Saved with today’s date and time. “Available after bills” adds income not marked received and subtracts unpaid budgeted payments.</div>
+        <div class="field-help">Saved with today’s date and time. “Available after bills” adds income marked received after this snapshot, then subtracts unpaid budgeted payments.</div>
         <div class="sheet-actions"><button class="action-button" type="button" data-action="close-modal">Cancel</button><button class="action-button primary" type="submit">Save balance</button></div>
       </form></section></div>`;
   }
@@ -580,7 +590,7 @@ function makeMonthCopy(name) {
     return;
   }
   const month = {
-    name: label.slice(0, 31), salary: num(source.salary), rental: num(source.rental), salaryReceived: false, rentalReceived: false, currentBalance: null, balanceDate: '', incomeNeedsReview: false,
+    name: label.slice(0, 31), salary: num(source.salary), rental: num(source.rental), salaryReceived: false, rentalReceived: false, salaryReceivedAt: '', rentalReceivedAt: '', currentBalance: null, balanceDate: '', incomeNeedsReview: false,
     rows: source.rows.map((row) => ({ ...row, status: 'Not Paid', spent: 0 })),
   };
   state.months = sortMonths([...state.months, month]);
@@ -815,9 +825,13 @@ async function handleClick(event) {
   else if (action === 'edit-income') openModal('income');
   else if (action === 'edit-balance') openModal('balance');
   else if (action === 'toggle-income-received') {
-    const key = element.dataset.source === 'salary' ? 'salaryReceived' : 'rentalReceived';
-    currentMonth()[key] = !currentMonth()[key];
-    await persistAndSave(currentMonth()[key] ? 'Income marked received.' : 'Income marked not received.');
+    const source = element.dataset.source === 'salary' ? 'salary' : 'rental';
+    const month = currentMonth();
+    const key = `${source}Received`;
+    const receivedAtKey = `${source}ReceivedAt`;
+    month[key] = !month[key];
+    month[receivedAtKey] = month[key] ? new Date().toISOString() : '';
+    await persistAndSave(month[key] ? 'Income marked received.' : 'Income marked not received.');
   }
   else if (action === 'add-payment') openModal('payment');
   else if (action === 'edit-payment') openModal('payment', index);
