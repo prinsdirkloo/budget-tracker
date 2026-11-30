@@ -48,7 +48,7 @@ const state = {
 
 const demoMonths = [
   {
-    name: 'DEC 2026', salary: 99566.75, rental: 16650,
+    name: 'DEC 2026', salary: 99566.75, rental: 16650, salaryReceived: true, rentalReceived: false, currentBalance: 42500, balanceDate: new Date().toISOString(),
     rows: [
       { name: 'Home loan', type: 'Debit', amount: 18847.19, status: 'Paid', spent: 18847.19, notes: '' },
       { name: 'Vehicle finance', type: 'Debit', amount: 6672.95, status: 'Not Paid', spent: 0, notes: '' },
@@ -74,7 +74,18 @@ function monthSummary(month) {
   const paid = rows.reduce((total, row) => total + num(row.spent), 0);
   const outstanding = rows.reduce((total, row) => total + Math.max(0, num(row.amount) - num(row.spent)), 0);
   const income = monthIncome(month);
-  return { budgeted, paid, outstanding, income, remaining: income - budgeted, percent: budgeted ? Math.min(100, Math.round((paid / budgeted) * 100)) : 0 };
+  const pendingIncome = (month?.salaryReceived ? 0 : num(month?.salary)) + (month?.rentalReceived ? 0 : num(month?.rental));
+  const currentBalance = month?.currentBalance == null || month.currentBalance === '' ? null : num(month.currentBalance);
+  const afterBills = currentBalance == null ? null : currentBalance + pendingIncome - outstanding;
+  return { budgeted, paid, outstanding, income, remaining: income - budgeted, pendingIncome, currentBalance, afterBills, percent: budgeted ? Math.min(100, Math.round((paid / budgeted) * 100)) : 0 };
+}
+
+function moneyOrDash(value) { return value == null ? '—' : money(value); }
+
+function balanceDateLabel(value) {
+  if (!value) return 'Enter your balance from your bank app';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? 'Balance date unavailable' : `As of ${new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(date)}`;
 }
 
 function parseMonthName(name) {
@@ -194,7 +205,7 @@ function readLegacyMonth(sheet) {
     rows.push({ name, type: textOf(values.getCell(2)) || 'Manual', amount, status, spent, notes: textOf(values.getCell(6)) });
   }
   const income = readIncomeFromLegacy(sheet);
-  return { name: sheet.name, salary: income.salary, rental: income.rental, incomeNeedsReview: income.needsReview, rows };
+  return { name: sheet.name, salary: income.salary, rental: income.rental, salaryReceived: false, rentalReceived: false, currentBalance: null, balanceDate: '', incomeNeedsReview: income.needsReview, rows };
 }
 
 async function readWorkbook(buffer) {
@@ -220,7 +231,15 @@ async function readWorkbook(buffer) {
         status = reconcileStatus(status, amount, spent);
         rows.push({ name, type: textOf(sheet.getRow(r).getCell(2)) || 'Manual', amount, status, spent, notes: textOf(sheet.getRow(r).getCell(6)) });
       }
-      months.push({ name: sheet.name, rows, salary: amountOf(sheet.getCell('J2')), rental: amountOf(sheet.getCell('J3')), incomeNeedsReview: false });
+      const rawBalance = sheet.getCell('J6').value;
+      months.push({
+        name: sheet.name, rows, salary: amountOf(sheet.getCell('J2')), rental: amountOf(sheet.getCell('J3')),
+        currentBalance: rawBalance == null || rawBalance === '' ? null : amountOf(sheet.getCell('J6')),
+        balanceDate: textOf(sheet.getCell('J7')),
+        salaryReceived: textOf(sheet.getCell('J8')).toLowerCase() === 'received',
+        rentalReceived: textOf(sheet.getCell('J9')).toLowerCase() === 'received',
+        incomeNeedsReview: false,
+      });
     });
     return { workbook, months: sortMonths(months), appReady: true };
   }
@@ -276,6 +295,21 @@ function addMonthSheet(workbook, month) {
   sheet.getCell('K2').value = 'Around 25th of prior month';
   sheet.getCell('K3').value = 'Around 2nd of budget month';
   ['K2', 'K3'].forEach((address) => styledCell(sheet.getCell(address), { fill: 'FFF0F2E7', font: { color: { argb: 'FF6C6E5F' }, italic: true, size: 9 } }));
+
+  const balanceRows = [
+    ['Current bank balance', month.currentBalance == null ? '' : num(month.currentBalance)],
+    ['Balance as of', month.balanceDate || ''],
+    ['Salary received', month.salaryReceived ? 'Received' : 'Expected'],
+    ['Rental received', month.rentalReceived ? 'Received' : 'Expected'],
+  ];
+  balanceRows.forEach(([label, value], index) => {
+    const rowNumber = index + 6;
+    sheet.getCell(rowNumber, 9).value = label;
+    sheet.getCell(rowNumber, 10).value = value;
+    styledCell(sheet.getCell(rowNumber, 9), { fill: 'FFF0F2E7', font: { bold: true, color: { argb: 'FF25271D' } } });
+    styledCell(sheet.getCell(rowNumber, 10), { fill: 'FFF7F8F1', font: { color: { argb: 'FF25271D' } } });
+    if (index === 0) sheet.getCell(rowNumber, 10).numFmt = 'R #,##0.00;[Red]-R #,##0.00';
+  });
 
   const summaryRow = Math.max(5, month.rows.length + 4);
   const lastPaymentRow = Math.max(2, month.rows.length + 1);
@@ -424,11 +458,12 @@ function appView() {
           <article class="summary-card primary"><div class="summary-label">Total income <button data-action="edit-income">Edit</button></div><strong class="summary-value">${money(summary.income)}</strong><div class="summary-foot">Salary + rental income</div></article>
           <article class="summary-card"><div class="summary-label">Paid so far</div><strong class="summary-value">${money(summary.paid)}</strong><div class="summary-foot">${paidCount} of ${month.rows.length} fully paid</div></article>
           <article class="summary-card"><div class="summary-label">Still to pay</div><strong class="summary-value">${money(summary.outstanding)}</strong><div class="summary-foot">${openCount} payment${openCount === 1 ? '' : 's'} remaining</div></article>
-          <article class="summary-card"><div class="summary-label">Potential left</div><strong class="summary-value">${money(summary.remaining)}</strong><div class="summary-foot">If all budgeted items are paid</div></article>
+          <article class="summary-card"><div class="summary-label">Bank balance <button data-action="edit-balance">${summary.currentBalance == null ? 'Add' : 'Edit'}</button></div><strong class="summary-value">${moneyOrDash(summary.currentBalance)}</strong><div class="summary-foot">${escapeHtml(balanceDateLabel(month.balanceDate))}</div></article>
+          <article class="summary-card primary"><div class="summary-label">Available after bills</div><strong class="summary-value">${moneyOrDash(summary.afterBills)}</strong><div class="summary-foot">Balance + income due − still to pay · planned left ${money(summary.remaining)}</div></article>
         </section>
         <section class="income-strip" aria-label="Income sources">
-          <div class="income-source"><div class="income-icon">↗</div><div class="income-detail"><div class="income-title">Salary</div><div class="income-amount">${money(month.salary)}</div><div class="income-date">${escapeHtml(dates.salary)}</div></div></div>
-          <div class="income-source"><div class="income-icon">⌂</div><div class="income-detail"><div class="income-title">Rental income</div><div class="income-amount">${money(month.rental)}</div><div class="income-date">${escapeHtml(dates.rental)}</div></div></div>
+          <div class="income-source"><div class="income-icon">↗</div><div class="income-detail"><div class="income-title">Salary</div><div class="income-amount">${money(month.salary)}</div><div class="income-date">${escapeHtml(dates.salary)}</div><button class="income-received ${month.salaryReceived ? 'done' : ''}" data-action="toggle-income-received" data-source="salary">${month.salaryReceived ? '✓ Received' : 'Mark received'}</button></div></div>
+          <div class="income-source"><div class="income-icon">⌂</div><div class="income-detail"><div class="income-title">Rental income</div><div class="income-amount">${money(month.rental)}</div><div class="income-date">${escapeHtml(dates.rental)}</div><button class="income-received ${month.rentalReceived ? 'done' : ''}" data-action="toggle-income-received" data-source="rental">${month.rentalReceived ? '✓ Received' : 'Mark received'}</button></div></div>
           <button class="edit-income" data-action="edit-income">Edit income</button>
         </section>
         <section class="progress-wrap"><div class="progress-heading"><span>Monthly payments</span><strong>${summary.percent}% covered · ${paidCount} paid</strong></div><div class="progress-track"><div class="progress-fill" style="width:${summary.percent}%"></div></div></section>
@@ -441,7 +476,7 @@ function appView() {
         </div>
         <section class="payment-list" aria-label="Payments">${filtered.length ? filtered.map(({ row, index }) => paymentCard(row, index)).join('') : '<div class="empty-state">No payments match this view.<br>Try another filter or add a payment.</div>'}</section>
       </main>
-      <div class="bottom-bar"><div class="bottom-bar-inner"><div class="bottom-summary">Potential left<strong>${money(summary.remaining)}</strong></div><button class="quick-add" data-action="add-payment"><span class="plus">+</span> Add payment</button></div></div>
+      <div class="bottom-bar"><div class="bottom-bar-inner"><button class="bottom-summary balance-quick" data-action="edit-balance">Update bank balance<strong>${moneyOrDash(summary.afterBills)} after bills</strong></button><button class="quick-add" data-action="add-payment"><span class="plus">+</span> Add payment</button></div></div>
       ${renderModal()}
     </div><div class="message" id="message" role="status"></div>`;
 }
@@ -472,13 +507,23 @@ function renderModal() {
       <div class="sheet-handle"></div><div class="sheet-head"><div><div class="sheet-title" id="modal-title">Edit income</div><div class="sheet-caption">Both sources count toward ${escapeHtml(displayMonth(month.name))} income, even when they arrive on different dates.</div></div><button class="close-button" data-action="close-modal" aria-label="Close">×</button></div>
       <form data-form="income"><label class="field"><span class="field-label">Salary amount (R)</span><input class="field-control" name="salary" type="number" inputmode="decimal" min="0" step="0.01" value="${escapeHtml(month.salary)}" /><span class="field-help">Usually received ${escapeHtml(dates.salary)}; included in this budget month.</span></label>
         <label class="field"><span class="field-label">Rental income (R)</span><input class="field-control" name="rental" type="number" inputmode="decimal" min="0" step="0.01" value="${escapeHtml(month.rental)}" /><span class="field-help">Usually received ${escapeHtml(dates.rental)}; included in this budget month.</span></label>
+        <div class="field-help">Use “Mark received” on the month screen when money reaches your account. This keeps the available-after-bills figure from counting it twice.</div>
         <div class="sheet-actions"><button class="action-button" type="button" data-action="close-modal">Cancel</button><button class="action-button primary" type="submit">Save income</button></div>
+      </form></section></div>`;
+  }
+  if (type === 'balance') {
+    const month = currentMonth();
+    return `<div class="overlay open" data-action="overlay-close"><section class="sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="sheet-handle"></div><div class="sheet-head"><div><div class="sheet-title" id="modal-title">Update bank balance</div><div class="sheet-caption">Enter the balance shown by your bank now. This captures unbudgeted spending without adding every purchase separately.</div></div><button class="close-button" data-action="close-modal" aria-label="Close">×</button></div>
+      <form data-form="balance"><label class="field"><span class="field-label">Current account balance (R)</span><input class="field-control" name="currentBalance" type="number" inputmode="decimal" step="0.01" required value="${month.currentBalance == null ? '' : escapeHtml(month.currentBalance)}" placeholder="0.00" /></label>
+        <div class="field-help">Saved with today’s date and time. “Available after bills” adds income not marked received and subtracts unpaid budgeted payments.</div>
+        <div class="sheet-actions"><button class="action-button" type="button" data-action="close-modal">Cancel</button><button class="action-button primary" type="submit">Save balance</button></div>
       </form></section></div>`;
   }
   if (type === 'copy') {
     const next = newMonthNameFrom(currentMonth().name);
     return `<div class="overlay open" data-action="overlay-close"><section class="sheet" role="dialog" aria-modal="true" aria-labelledby="modal-title">
-      <div class="sheet-handle"></div><div class="sheet-head"><div><div class="sheet-title" id="modal-title">Start ${escapeHtml(displayMonth(next))}?</div><div class="sheet-caption">Copy this month’s payment names, amounts, types and notes. Every payment starts unpaid, with R0 paid. Income carries over and stays editable.</div></div><button class="close-button" data-action="close-modal" aria-label="Close">×</button></div>
+      <div class="sheet-handle"></div><div class="sheet-head"><div><div class="sheet-title" id="modal-title">Start ${escapeHtml(displayMonth(next))}?</div><div class="sheet-caption">Copy this month’s payment names, amounts, types and notes. Payments start unpaid. Income carries over; received flags and bank balance start fresh.</div></div><button class="close-button" data-action="close-modal" aria-label="Close">×</button></div>
       <label class="field"><span class="field-label">New month name</span><input class="field-control" id="newMonthName" value="${escapeHtml(next)}" maxlength="31" /></label>
       <div class="sheet-actions"><button class="action-button" data-action="close-modal">Cancel</button><button class="action-button primary" data-action="confirm-copy">Create month</button></div>
     </section></div>`;
@@ -535,7 +580,7 @@ function makeMonthCopy(name) {
     return;
   }
   const month = {
-    name: label.slice(0, 31), salary: num(source.salary), rental: num(source.rental), incomeNeedsReview: false,
+    name: label.slice(0, 31), salary: num(source.salary), rental: num(source.rental), salaryReceived: false, rentalReceived: false, currentBalance: null, balanceDate: '', incomeNeedsReview: false,
     rows: source.rows.map((row) => ({ ...row, status: 'Not Paid', spent: 0 })),
   };
   state.months = sortMonths([...state.months, month]);
@@ -768,6 +813,12 @@ async function handleClick(event) {
   else if (action === 'change-file') changeFile();
   else if (action === 'more') openModal('menu');
   else if (action === 'edit-income') openModal('income');
+  else if (action === 'edit-balance') openModal('balance');
+  else if (action === 'toggle-income-received') {
+    const key = element.dataset.source === 'salary' ? 'salaryReceived' : 'rentalReceived';
+    currentMonth()[key] = !currentMonth()[key];
+    await persistAndSave(currentMonth()[key] ? 'Income marked received.' : 'Income marked not received.');
+  }
   else if (action === 'add-payment') openModal('payment');
   else if (action === 'edit-payment') openModal('payment', index);
   else if (action === 'close-modal') closeModal();
@@ -831,6 +882,13 @@ root.addEventListener('submit', async (event) => {
     currentMonth().rental = Math.max(0, num(form.elements.rental.value));
     currentMonth().incomeNeedsReview = false;
     state.modal = null; await persistAndSave('Income saved.');
+  }
+  if (form.dataset.form === 'balance') {
+    const amount = Number(form.elements.currentBalance.value);
+    if (!Number.isFinite(amount)) { showToast('Enter a valid bank balance.', true); return; }
+    currentMonth().currentBalance = amount;
+    currentMonth().balanceDate = new Date().toISOString();
+    state.modal = null; await persistAndSave('Bank balance saved.');
   }
 });
 
