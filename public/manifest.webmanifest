@@ -1,0 +1,12 @@
+{
+  "name": "Budget — Monthly Money",
+  "short_name": "Budget",
+  "description": "A private monthly budget tracker connected to your OneDrive workbook.",
+  "start_url": "/budget-tracker/",
+  "display": "standalone",
+  "background_color": "#11120d",
+  "theme_color": "#11120d",
+  "icons": [
+    { "src": "/budget-tracker/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
